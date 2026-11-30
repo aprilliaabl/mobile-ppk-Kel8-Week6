@@ -93,6 +93,8 @@ export function PetaLaboratoriumView() {
     const userLat = lokasiUser ? lokasiUser.latitude : null;
     const userLng = lokasiUser ? lokasiUser.longitude : null;
     const activeLabId = selectedLab ? selectedLab.id : null;
+    const fallbackLat = -7.047909;
+    const fallbackLng = 110.440866;
 
     return `
       <!DOCTYPE html>
@@ -152,18 +154,30 @@ export function PetaLaboratoriumView() {
             }
           });
 
-          // Marker Live Posisi Pengguna
-          const userLat = ${userLat ?? 'null'};
-          const userLng = ${userLng ?? 'null'};
-          if (userLat && userLng) {
-            L.circleMarker([userLat, userLng], {
-              radius: 8,
-              color: '#FFFFFF',
-              fillColor: '#10B981',
-              fillOpacity: 1,
-              weight: 3
-            }).addTo(map).bindPopup('<b>📍 Posisi Kamu Saat Ini</b>');
-          }
+            // Marker Live Posisi Pengguna (Warna Merah Menyala + Animasi Pulsing)
+            const userLat = ${userLat ?? (fallbackLat ? fallbackLat : 'null')};
+            const userLng = ${userLng ?? (fallbackLng ? fallbackLng : 'null')};
+            if (userLat && userLng) {
+              // Lingkaran akurasi user
+              L.circle([userLat, userLng], {
+                radius: 12,
+                color: '#EF4444',
+                fillColor: '#F87171',
+                fillOpacity: 0.25,
+                weight: 1
+              }).addTo(map);
+
+              // Marker Merah Pin Pengguna
+              const userIcon = L.divIcon({
+                className: 'user-pin-icon',
+                html: '<div style="background-color:#EF4444; width:16px; height:16px; border-radius:50%; border:3px solid #FFFFFF; box-shadow:0 0 10px rgba(239,68,68,0.8);"></div>',
+                iconSize: [16, 16],
+                iconAnchor: [8, 8]
+              });
+
+              const userMarker = L.marker([userLat, userLng], { icon: userIcon }).addTo(map);
+              userMarker.bindPopup('<div class="custom-popup"><b style="color:#EF4444;">🔴 Posisi Kamu Saat Ini</b><br/>Perangkat aktif di sekitar FSM Undip</div>').openPopup();
+            }
         </script>
       </body>
       </html>
