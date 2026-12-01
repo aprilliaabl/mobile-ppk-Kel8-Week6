@@ -7,26 +7,26 @@ import { TopBar } from '../../../components/TopBar';
 import { KontrolSesi } from '../../../components/KontrolSesi';
 import { AksiSesi } from '../../../components/AksiSesi';
 import { RekapList } from '../../../components/RekapList';
-import { DaftarIzinAsisten } from '../../../components/DaftarIzinAsisten';
+import { DaftarIzinAsprak } from '../../../components/DaftarIzinAsprak';
 import { EmptyState } from '../../../components/EmptyState';
 import { useRekapSesi, useSesi } from '../../../constants/sesiStore';
-import { useDaftarIzinAsisten } from '../../../constants/izinStore';
+import { useDaftarIzinAsprak } from '../../../constants/izinStore';
 import { formatJamRentang, formatTanggalPanjang } from '../../../constants/format';
 import { MAX_W, W } from '../../../constants/warna';
 
-export default function DetailSesiAsisten() {
+export default function DetailSesiAsprak() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const lebar = width >= 820;
   const sesi = useSesi(id);
-  const rekap = useRekapSesi(sesi?.id, 'asisten');
-  const daftarIzin = useDaftarIzinAsisten(sesi?.id, 'asisten');
+  const rekap = useRekapSesi(sesi?.id, 'asprak');
+  const daftarIzin = useDaftarIzinAsprak(sesi?.id, 'asprak');
 
   if (!sesi) {
     return (
       <View style={styles.root}>
-        <TopBar title="Detail Sesi" fallback="/asisten/beranda" />
+        <TopBar title="Detail Sesi" fallback="/asprak/beranda" />
         <View style={styles.center}>
           <EmptyState ikon="kosong" judul="Sesi tidak ditemukan" deskripsi="Sesi yang kamu cari tidak ada dalam daftar." />
         </View>
@@ -44,7 +44,7 @@ export default function DetailSesiAsisten() {
 
   return (
     <View style={styles.root}>
-      <TopBar title="Detail Sesi" fallback="/asisten/beranda" />
+      <TopBar title="Detail Sesi" fallback="/asprak/beranda" />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={[styles.inner, lebar && styles.innerLebar]}>
           {/* Info sesi */}
@@ -96,7 +96,7 @@ export default function DetailSesiAsisten() {
             <Text style={styles.sectionTitle}>Pengajuan Izin Praktikan</Text>
             <Text style={styles.count}>{daftarIzin.length} Pengajuan</Text>
           </View>
-          <DaftarIzinAsisten data={daftarIzin} />
+          <DaftarIzinAsprak data={daftarIzin} />
         </View>
       </ScrollView>
 

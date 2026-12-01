@@ -19,7 +19,7 @@ export function ToastStatusSesi({ kelasList }: { kelasList?: string[] }) {
 
   if (perubahan && perubahan.kunci !== lastKey) {
     setLastKey(perubahan.kunci);
-    // Asisten (kelasList tidak diisi) menerima semua; praktikan hanya untuk kelas miliknya.
+    // Asprak (kelasList tidak diisi) menerima semua; praktikan hanya untuk kelas miliknya.
     const cocokKelas =
       kelasList === undefined ||
       kelasList.some((k) => k.trim().toUpperCase() === perubahan.sesi.kelas.trim().toUpperCase());

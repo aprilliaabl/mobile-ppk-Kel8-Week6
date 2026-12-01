@@ -97,4 +97,5 @@ export const COLLECTIONS = {
   ANGGOTA: 'laboratoriumAnggota',
   CONFIG: 'config',
   NIM_INDEX: 'nimIndex',
+  DENDA: 'denda',
 } as const;

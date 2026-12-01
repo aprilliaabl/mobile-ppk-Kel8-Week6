@@ -9,7 +9,7 @@ import { LaboratoriumPanel } from './laboratorium';
 type Segmen = 'laboratorium' | 'anggota';
 
 /** Tab Kelola: menggabungkan pengelolaan laboratorium dan anggota/impor dalam satu tempat. */
-export default function KelolaAsisten() {
+export default function KelolaAslab() {
   const insets = useSafeAreaInsets();
   const { seg } = useLocalSearchParams<{ seg?: string }>();
   const [segmen, setSegmen] = useState<Segmen>(seg === 'anggota' ? 'anggota' : 'laboratorium');

@@ -5,8 +5,8 @@ import { getRekapSesi, useSesiList } from '../../../constants/sesiStore';
 import { useRefreshOnFocus } from '../../../hooks/use-refresh-on-focus';
 import { W } from '../../../constants/warna';
 
-/** Riwayat asisten: sesi yang sudah ditutup beserta jumlah kehadirannya. */
-export default function RiwayatAsisten() {
+/** Riwayat asprak: sesi yang sudah ditutup beserta jumlah kehadirannya. */
+export default function RiwayatAsprak() {
   const sesiList = useSesiList();
   useRefreshOnFocus();
   const selesai = sesiList.filter((s) => s.status === 'ditutup');
@@ -14,12 +14,12 @@ export default function RiwayatAsisten() {
 
   return (
     <JadwalList
-      role="asisten"
+      role="asprak"
       statusTetap="ditutup"
       judul="Sesi yang sudah selesai"
       kosong={{ judul: 'Belum ada sesi yang selesai', deskripsi: 'Sesi yang kamu tutup akan tercatat di sini beserta rekap kehadirannya.' }}
       header={
-        <HeaderCard badge="ASISTEN" title="Riwayat Sesi" subtitle="Arsip sesi praktikum yang telah ditutup">
+        <HeaderCard badge="ASPRAK" title="Riwayat Sesi" subtitle="Arsip sesi praktikum yang telah ditutup">
           <View style={styles.stats}>
             <StatBox label="Sesi selesai" value={selesai.length} color={W.red} />
             <StatBox label="Total kehadiran" value={totalHadir} color={W.green} />

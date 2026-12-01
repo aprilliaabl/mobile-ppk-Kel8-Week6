@@ -32,7 +32,7 @@ import type {
 } from './types';
 
 export const userDummy: UserDummy[] = [
-  { id: "u-1", nama: "Dada", role: "asisten" },
+  { id: "u-1", nama: "Dada", role: "asprak" },
   { id: "u-2", nama: "Didi", nim: "22/001", kelas: "IF-2B", role: "praktikan" },
 ];
 
@@ -56,11 +56,11 @@ function mulaiSinkronisasiAuth() {
       if (!snap.exists()) return;
       const data = snap.data();
       if (data.accountStatus !== "active") return;
-      if (data.role === "asisten") {
+      if (data.role === "asprak") {
         setCurrentUser({
           id: firebaseUser.uid,
-          nama: String(data.nama || firebaseUser.email || "Asisten"),
-          role: "asisten",
+          nama: String(data.nama || firebaseUser.email || "Asprak"),
+          role: "asprak",
         });
       } else if (data.role === "praktikan") {
         setCurrentUser({
@@ -97,10 +97,10 @@ export function setCurrentUser(user: Partial<UserDummy> & { role: Role }) {
 }
 
 export function resetCurrentUserToDemo() {
-  const asisten = userDummy.find((u) => u.role === "asisten");
-  if (asisten) {
-    asisten.id = "u-1";
-    asisten.nama = "Dada";
+  const asprak = userDummy.find((u) => u.role === "asprak");
+  if (asprak) {
+    asprak.id = "u-1";
+    asprak.nama = "Dada";
   }
   const praktikan = userDummy.find((u) => u.role === "praktikan");
   if (praktikan) {
@@ -187,7 +187,7 @@ function buatSesiAwal(): Sesi[] {
   ];
 }
 
-/** Daftar nama dummy untuk rekap asisten. */
+/** Daftar nama dummy untuk rekap asprak. */
 const PRAKTIKAN_LAIN = [
   { nama: "Bella Safitri", nim: "22/002" },
   { nama: "Dimas Anggara", nim: "22/003" },
@@ -213,7 +213,7 @@ const REKAP_DUMMY: Record<string, SeedRekap[]> = {
   ],
 };
 
-/** Praktikan dummy tambahan yang bisa "disimulasikan hadir" dari Dashboard Asisten. */
+/** Praktikan dummy tambahan yang bisa "disimulasikan hadir" dari Dashboard Asprak. */
 const POOL_SIMULASI = [
   { nama: "Joko Prasetyo", nim: "22/010" },
   { nama: "Kartika Dewi", nim: "22/011" },
@@ -257,7 +257,7 @@ const emit = () => {
   listeners.forEach((l) => l());
 };
 
-// Sinkronkan perubahan presensi secara real-time ke semua subscriber rekap asisten (FR-08)
+// Sinkronkan perubahan presensi secara real-time ke semua subscriber rekap asprak (FR-08)
 subscribePresensi(() => {
   emit();
 });
@@ -446,14 +446,14 @@ export async function tutupSesi(id: string): Promise<void> {
 }
 
 /**
- * FR-08: Gabungan rekap kehadiran sesi untuk asisten.
- * Pengguna selain asisten tidak diizinkan mengakses data rekap kehadiran asisten.
+ * FR-08: Gabungan rekap kehadiran sesi untuk asprak.
+ * Pengguna selain asprak tidak diizinkan mengakses data rekap kehadiran asprak.
  */
 export function getRekapSesi(
   sesiId: string,
-  role: Role = "asisten",
+  role: Role = "asprak",
 ): BarisRekap[] {
-  if (role !== "asisten" || !sesiId) {
+  if (role !== "asprak" || !sesiId) {
     return [];
   }
   const sesi = sesiState.find((x) => x.id === sesiId);
@@ -495,11 +495,11 @@ export function getRekapSesi(
 /**
  * FR-08: Hook real-time untuk memantau rekap kehadiran suatu sesi.
  * Menggunakan Firestore onSnapshot (jika terkonfigurasi) serta store subscription
- * sehingga rekap asisten otomatis ter-update saat praktikan submit presensi tanpa refresh manual.
+ * sehingga rekap asprak otomatis ter-update saat praktikan submit presensi tanpa refresh manual.
  */
 export function useRekapSesi(
   sesiId: string | undefined,
-  role: Role = "asisten",
+  role: Role = "asprak",
 ): BarisRekap[] {
   const version = useSyncExternalStore(
     subscribe,
@@ -513,7 +513,7 @@ export function useRekapSesi(
   );
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !db || !sesiId || role !== "asisten") return;
+    if (!isFirebaseConfigured || !db || !sesiId || role !== "asprak") return;
     const q = query(
       collection(db, COLLECTIONS.PRESENSI),
       where("sesiId", "==", sesiId),
@@ -555,7 +555,7 @@ export function useRekapSesi(
   return useMemo(() => {
     void version;
     void presensiList;
-    if (!sesiId || role !== "asisten") return [];
+    if (!sesiId || role !== "asprak") return [];
     return getRekapSesi(sesiId, role);
   }, [sesiId, role, version, presensiList]);
 }

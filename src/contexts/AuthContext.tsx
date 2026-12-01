@@ -24,7 +24,7 @@ import { bersihkanPresensiLokal } from '../constants/presensiStore';
 import type { Anggota } from '../constants/types';
 import { hapusTokenFCM } from '../services/notificationService';
 
-export type UserRole = 'asisten' | 'praktikan';
+export type UserRole = 'aslab' | 'asprak' | 'praktikan';
 
 export interface CurrentUser {
   uid: string;
@@ -60,7 +60,7 @@ const KUNCI_ROLE = 'ppk.activeRole';
 
 /** Membaca peran dari dokumen profil. Mendukung dokumen lama yang hanya punya field `role`. */
 export function bacaRoles(data: Record<string, unknown>): UserRole[] {
-  const valid = (r: unknown): r is UserRole => r === 'asisten' || r === 'praktikan';
+  const valid = (r: unknown): r is UserRole => r === 'aslab' || r === 'asprak' || r === 'praktikan';
   const daftar = Array.isArray(data.roles) ? data.roles.filter(valid) : [];
   if (daftar.length > 0) return Array.from(new Set(daftar));
   return valid(data.role) ? [data.role] : [];
@@ -152,7 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let batal = false;
     AsyncStorage.getItem(`${KUNCI_ROLE}.${uid}`)
       .then((v) => {
-        if (!batal && (v === 'asisten' || v === 'praktikan')) setPilihan(v);
+        if (!batal && (v === 'aslab' || v === 'asprak' || v === 'praktikan')) setPilihan(v);
       })
       .catch(() => {});
     return () => {
@@ -180,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               nim: String(x.nim ?? ''),
               nama: String(x.nama ?? ''),
               kelas: String(x.kelas ?? ''),
-              role: x.role === 'asisten' ? 'asisten' : 'praktikan',
+              role: x.role === 'aslab' ? 'aslab' : x.role === 'asprak' ? 'asprak' : 'praktikan',
             } as Anggota;
           })
         ),

@@ -2,7 +2,7 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { PetaLaboratoriumView } from '../../../components/PetaLaboratoriumView';
 
-export default function PetaAsistenScreen() {
+export default function PetaAsprakScreen() {
   return (
     <View style={styles.container}>
       <PetaLaboratoriumView />
