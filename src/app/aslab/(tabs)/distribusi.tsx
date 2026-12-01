@@ -4,10 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '../../../components/BottomSheet';
 import { Button } from '../../../components/Button';
+import { DropdownSelect } from '../../../components/DropdownSelect';
 import { EmptyState } from '../../../components/EmptyState';
 import { HeaderCard, StatBox } from '../../../components/HeaderCard';
 import { LoadingState } from '../../../components/StateView';
 import { unduhTemplat, pilihFileCSV } from '../../../constants/csvFile';
+import { OPSI_KELAS } from '../../../constants/masterData';
 import {
   bacaBarisImpor,
   buatLabBulk,
@@ -62,7 +64,7 @@ export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: W.bg }}
-      contentContainerStyle={[styles.scroll, { paddingTop: embedded ? 8 : insets.top + 16, paddingBottom: insets.bottom + 28 }]}
+      contentContainerStyle={[styles.scroll, { paddingTop: embedded ? 8 : insets.top + 16, paddingBottom: insets.bottom + 114 }]}
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.inner}>
@@ -239,7 +241,7 @@ function FormTambah({ visible, onClose, labs, anggota, users }: { visible: boole
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} title="Tambah anggota">
+    <BottomSheet visible={visible} onClose={onClose} title="Tambah anggota" theme="light">
       <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 520 }} contentContainerStyle={{ gap: 12 }}>
         <Text style={styles.label}>Cari akun (NIM atau nama)</Text>
         <TextInput value={cari} onChangeText={(t) => { setCari(t); setUser(null); }} placeholder="Minimal 2 karakter" placeholderTextColor={W.sub} style={styles.input} autoCapitalize="none" />
@@ -266,8 +268,16 @@ function FormTambah({ visible, onClose, labs, anggota, users }: { visible: boole
           {labs.map((l) => <Chip key={l.id} label={l.kode || l.nama} aktif={labId === l.id} onPress={() => setLabId(l.id)} />)}
         </View>
 
-        <Text style={styles.label}>Kelas {role === 'praktikan' ? '(wajib)' : '(opsional)'}</Text>
-        <TextInput value={kelas} onChangeText={setKelas} placeholder="IF-2B" placeholderTextColor={W.sub} style={styles.input} autoCapitalize="characters" />
+        <DropdownSelect
+          label={`Kelas ${role === 'praktikan' ? '(wajib)' : '(opsional)'}`}
+          value={kelas}
+          placeholder="Pilih kelas IF-..."
+          options={OPSI_KELAS}
+          onChange={setKelas}
+          allowClear={role !== 'praktikan'}
+          clearLabel="Kosongkan kelas"
+          theme="light"
+        />
 
         {!!galat && <Text style={styles.galat}>{galat}</Text>}
         <Button label={proses ? 'Menyimpan...' : 'Simpan'} onPress={simpan} disabled={proses} />
@@ -306,14 +316,27 @@ function FormPindah({ anggota, onClose, labs, semua }: { anggota: Anggota | null
     }
   };
 
+  const opsiKelasPindah =
+    kelas && !OPSI_KELAS.some((o) => o.value === kelas)
+      ? [{ value: kelas, label: `${kelas} (tersimpan)` }, ...OPSI_KELAS]
+      : OPSI_KELAS;
+
   return (
-    <BottomSheet visible={!!anggota} onClose={onClose} title={`Pindahkan ${anggota?.nama ?? ''}`}>
+    <BottomSheet visible={!!anggota} onClose={onClose} title={`Pindahkan ${anggota?.nama ?? ''}`} theme="light">
       <Text style={styles.label}>Laboratorium tujuan</Text>
       <View style={styles.chips}>
         {labs.filter((l) => l.id !== anggota?.laboratoriumId).map((l) => <Chip key={l.id} label={l.kode || l.nama} aktif={tujuan === l.id} onPress={() => setTujuan(l.id)} />)}
       </View>
-      <Text style={styles.label}>Kelas di laboratorium tujuan</Text>
-      <TextInput value={kelas} onChangeText={setKelas} placeholder="IF-2B" placeholderTextColor={W.sub} style={styles.input} autoCapitalize="characters" />
+      <DropdownSelect
+        label="Kelas di laboratorium tujuan"
+        value={kelas}
+        placeholder="Pilih kelas IF-..."
+        options={opsiKelasPindah}
+        onChange={setKelas}
+        allowClear={anggota?.role !== 'praktikan'}
+        clearLabel="Kosongkan kelas"
+        theme="light"
+      />
       {!!galat && <Text style={styles.galat}>{galat}</Text>}
       <Button label={proses ? 'Memindahkan...' : 'Pindahkan'} onPress={simpan} disabled={proses} />
       <Button label="Batal" variant="ghost" onPress={onClose} />
@@ -488,7 +511,7 @@ function FormEditBaris({ row, jenis, onClose, onSimpan }: { row: ImportRow | nul
   }, [row]);
 
   return (
-    <BottomSheet visible={!!row} onClose={onClose} title={row ? `Edit baris ${row.rowNumber}` : 'Edit baris'}>
+    <BottomSheet visible={!!row} onClose={onClose} title={row ? `Edit baris ${row.rowNumber}` : 'Edit baris'} theme="light">
       <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 10 }}>
         {KOLOM[jenis].map((k) => (
           <View key={k.key} style={{ gap: 4 }}>

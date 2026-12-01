@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   KeyboardTypeOptions,
   ScrollView,
@@ -12,9 +12,12 @@ import {
   Pressable,
 } from 'react-native';
 // Ganti import SafeAreaView ke react-native-safe-area-context
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from './Button';
+import { DropdownSelect } from './DropdownSelect';
 import { Ikon } from './Ikon';
+import { PetaPilihLokasi } from './PetaPilihLokasi';
+import { PRESET_LABORATORIUM } from '../constants/masterData';
 import type { DataLaboratorium, Laboratorium } from '../constants/types';
 import { W } from '../constants/warna';
 
@@ -39,56 +42,97 @@ interface FormValues {
 }
 
 export function FormLaboratorium({ visible, onClose, laboratorium, onSubmit }: Props) {
-  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [wasVisible, setWasVisible] = useState(false);
+  const [presetKode, setPresetKode] = useState('');
 
   const [form, setForm] = useState<FormValues>({
     nama: '',
     kode: '',
     gedung: '',
-    lantai: '1',
-    latitude: '-7.047909',
-    longitude: '110.440866',
+    lantai: '2',
+    latitude: '-7.0482375',
+    longitude: '110.440765625',
     radius: '25',
     gracePeriodMinutes: '15',
     deskripsi: '',
     mataKuliah: '',
   });
 
-  useEffect(() => {
-    if (visible) {
-      setErrorMsg(null);
-      setLoading(false);
-      if (laboratorium) {
-        setForm({
-          nama: laboratorium.nama,
-          kode: laboratorium.kode,
-          gedung: laboratorium.gedung,
-          lantai: String(laboratorium.lantai ?? 1),
-          latitude: String(laboratorium.latitude),
-          longitude: String(laboratorium.longitude),
-          radius: String(laboratorium.radius ?? 25),
-          gracePeriodMinutes: String(laboratorium.gracePeriodMinutes ?? 15),
-          deskripsi: laboratorium.deskripsi ?? '',
-          mataKuliah: laboratorium.mataKuliah ?? '',
-        });
-      } else {
-        setForm({
-          nama: '',
-          kode: '',
-          gedung: '',
-          lantai: '1',
-          latitude: '-7.047909',
-          longitude: '110.440866',
-          radius: '25',
-          gracePeriodMinutes: '15',
-          deskripsi: '',
-          mataKuliah: '',
-        });
-      }
+  if (visible && !wasVisible) {
+    setWasVisible(true);
+    setErrorMsg(null);
+    setLoading(false);
+    if (laboratorium) {
+      const match = PRESET_LABORATORIUM.find(
+        (p) => p.kode === laboratorium.kode || p.nama.toLowerCase() === laboratorium.nama.toLowerCase()
+      );
+      setPresetKode(match ? match.kode : 'MANUAL');
+      setForm({
+        nama: laboratorium.nama,
+        kode: laboratorium.kode,
+        gedung: laboratorium.gedung,
+        lantai: String(laboratorium.lantai ?? 1),
+        latitude: String(laboratorium.latitude),
+        longitude: String(laboratorium.longitude),
+        radius: String(laboratorium.radius ?? 25),
+        gracePeriodMinutes: String(laboratorium.gracePeriodMinutes ?? 15),
+        deskripsi: laboratorium.deskripsi ?? '',
+        mataKuliah: laboratorium.mataKuliah ?? '',
+      });
+    } else {
+      setPresetKode('');
+      setForm({
+        nama: '',
+        kode: '',
+        gedung: '',
+        lantai: '2',
+        latitude: '-7.0482375',
+        longitude: '110.440765625',
+        radius: '25',
+        gracePeriodMinutes: '15',
+        deskripsi: '',
+        mataKuliah: '',
+      });
     }
-  }, [visible, laboratorium]);
+  } else if (!visible && wasVisible) {
+    setWasVisible(false);
+  }
+
+  const pilihPreset = (val: string) => {
+    setPresetKode(val);
+    setErrorMsg(null);
+    if (val === 'MANUAL' || !val) return;
+    const preset = PRESET_LABORATORIUM.find((p) => p.kode === val);
+    if (!preset) return;
+    setForm((prev) => ({
+      ...prev,
+      nama: preset.nama,
+      kode: preset.kode,
+      gedung: preset.gedung,
+      lantai: String(preset.lantai),
+      latitude: String(preset.latitude),
+      longitude: String(preset.longitude),
+      radius: String(preset.radius),
+      gracePeriodMinutes: String(preset.gracePeriodMinutes),
+      deskripsi: preset.deskripsi,
+    }));
+  };
+
+  const opsiPresetLab = [
+    ...PRESET_LABORATORIUM.map((p) => ({
+      value: p.kode,
+      label: p.nama,
+      subtitle: `${p.gedung} • Lt. ${p.lantai}`,
+    })),
+    {
+      value: 'MANUAL',
+      label: 'Input Manual / Lab Lainnya',
+      subtitle: 'Isi nama, gedung, lantai, dan koordinat sendiri',
+    },
+  ];
 
   const setVal = (k: keyof FormValues) => (val: string) => {
     setForm((p) => ({ ...p, [k]: val }));
@@ -194,26 +238,58 @@ export function FormLaboratorium({ visible, onClose, laboratorium, onSubmit }: P
             contentContainerStyle={{ padding: 16, paddingBottom: 60, gap: 12 }}
             keyboardShouldPersistTaps="handled"
           >
-            {Field({ k: 'nama', label: 'Nama Laboratorium', placeholder: 'Lab Komputer 1' })}
+            <DropdownSelect
+              label="Pilih Lokasi Laboratorium (Preset Resmi)"
+              value={presetKode}
+              placeholder="Pilih Lab Informatika B / C / D / Dekanat FSM..."
+              options={opsiPresetLab}
+              onChange={pilihPreset}
+              hint="Memilih preset otomatis mengisi nama, kode, gedung, lantai, dan koordinat."
+              theme="light"
+            />
+
+            {Field({ k: 'nama', label: 'Nama Laboratorium', placeholder: 'Lab Informatika B' })}
 
             <View style={styles.row}>
               {Field({ k: 'kode', label: 'Kode Lab', placeholder: 'LAB-KOM-1' })}
               {Field({ k: 'lantai', label: 'Lantai', placeholder: '1', keyboard: 'number-pad' })}
             </View>
 
-            {Field({ k: 'gedung', label: 'Nama Gedung', placeholder: 'Gedung Informatika' })}
+            {Field({ k: 'gedung', label: 'Nama Gedung', placeholder: 'Gedung E FSM UNDIP' })}
+
+            {presetKode === 'MANUAL' && (() => {
+              const latParsed = parseFloat(form.latitude.replace(',', '.'));
+              const lngParsed = parseFloat(form.longitude.replace(',', '.'));
+              const radParsed = parseFloat(form.radius.replace(',', '.'));
+              return (
+                <PetaPilihLokasi
+                  latitude={Number.isFinite(latParsed) ? latParsed : -7.0482375}
+                  longitude={Number.isFinite(lngParsed) ? lngParsed : 110.440765625}
+                  radius={Number.isFinite(radParsed) && radParsed > 0 ? radParsed : 25}
+                  label={form.nama.trim() || 'Titik Lab Baru'}
+                  onPick={(lat, lng) => {
+                    setForm((prev) => ({
+                      ...prev,
+                      latitude: lat.toFixed(6),
+                      longitude: lng.toFixed(6),
+                    }));
+                    if (errorMsg) setErrorMsg(null);
+                  }}
+                />
+              );
+            })()}
 
             <View style={styles.row}>
               {Field({
                 k: 'latitude',
                 label: 'Latitude',
-                placeholder: '-6.973000',
+                placeholder: '-7.048237',
                 keyboard: 'numbers-and-punctuation',
               })}
               {Field({
                 k: 'longitude',
                 label: 'Longitude',
-                placeholder: '107.630000',
+                placeholder: '110.440766',
                 keyboard: 'numbers-and-punctuation',
               })}
             </View>

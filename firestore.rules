@@ -232,12 +232,16 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'id', 'sesiId', 'namaSesi', 'kelas', 'praktikanId', 'namaPraktikan', 'nimPraktikan',
           'tanggal', 'waktuKehadiran', 'createdAtIso', 'status', 'labId', 'lokasi', 'jarakMeter',
-          'terlambat', 'menitTerlambat', 'createdAt'
+          'terlambat', 'menitTerlambat', 'tagihanDendaId', 'createdAt'
         ])
         && request.resource.data.praktikanId == request.auth.uid
         && request.resource.data.sesiId is string
         && presensiId == request.resource.data.sesiId + '_' + request.auth.uid
         && request.resource.data.status == 'HADIR'
+        && (
+          !exists(/databases/$(database)/documents/izin/$(presensiId))
+          || get(/databases/$(database)/documents/izin/$(presensiId)).data.status != 'disetujui'
+        )
         && get(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)).data.status == 'dibuka'
         && get(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)).data.get('laboratoriumId', '') != ''
         && request.resource.data.labId
@@ -252,9 +256,60 @@ service cloud.firestore {
           get(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId)).data.longitude
         ) <= get(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId)).data.radius + 1;
 
-      // Presensi tidak dapat diubah. Hanya asprak yang dapat menghapus (mis. koreksi data).
+      // Presensi tidak dapat diubah (termasuk oleh pembayaran denda). Hanya asprak/aslab yang dapat menghapus.
       allow update: if false;
       allow delete: if isAslab() || isAsprak();
+    }
+
+    // ------------------------------------------------------------------
+    // FR-14, FR-15, FR-16 (SRS 5): tagihan denda keterlambatan.
+    // - ID deterministik `denda_{sesiId}_{uid}` mencegah tagihan ganda.
+    // - Hanya terbuat jika praktikan presensi terlambat dan tidak memiliki izin disetujui.
+    // - Asprak hanya dapat mengubah status ke DIBEBASKAN saat izin disetujui (excused absence).
+    // - Status pembayaran (PENDING/LUNAS/FAILED) diperbarui backend/webhook (SRS 6).
+    // ------------------------------------------------------------------
+    match /denda/{dendaId} {
+
+      allow read: if isAslab() || isAsprak()
+        || (isActiveUser() && resource.data.praktikanId == request.auth.uid);
+
+      allow create: if isPraktikan()
+        && request.resource.data.keys().hasAll([
+          'id', 'praktikanId', 'namaPraktikan', 'sesiId', 'namaSesi', 'kelas',
+          'presensiId', 'nominal', 'status', 'alasan', 'menitKeterlambatan',
+          'tanggalTagihan', 'createdAtIso', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id', 'praktikanId', 'namaPraktikan', 'nimPraktikan', 'sesiId', 'namaSesi', 'kelas',
+          'presensiId', 'nominal', 'status', 'alasan', 'menitKeterlambatan',
+          'tanggalTagihan', 'createdAtIso', 'createdAt'
+        ])
+        && request.resource.data.praktikanId == request.auth.uid
+        && request.resource.data.sesiId is string
+        && request.resource.data.presensiId == request.resource.data.sesiId + '_' + request.auth.uid
+        && dendaId == 'denda_' + request.resource.data.sesiId + '_' + request.auth.uid
+        && request.resource.data.id == dendaId
+        && request.resource.data.nominal is number
+        && request.resource.data.nominal > 0
+        && request.resource.data.menitKeterlambatan is number
+        && request.resource.data.menitKeterlambatan >= 1
+        && request.resource.data.status == 'BELUM_DIBAYAR'
+        && existsAfter(/databases/$(database)/documents/presensi/$(request.resource.data.presensiId))
+        && getAfter(/databases/$(database)/documents/presensi/$(request.resource.data.presensiId)).data.terlambat == true
+        && (
+          !exists(/databases/$(database)/documents/izin/$(request.resource.data.presensiId))
+          || get(/databases/$(database)/documents/izin/$(request.resource.data.presensiId)).data.status != 'disetujui'
+        );
+
+      allow update: if isAsprak()
+        && resource.data.status in ['BELUM_DIBAYAR', 'PENDING', 'FAILED']
+        && request.resource.data.status == 'DIBEBASKAN'
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'alasanPembebasan', 'updatedAt'])
+        && exists(/databases/$(database)/documents/izin/$(resource.data.sesiId + '_' + resource.data.praktikanId))
+        && get(/databases/$(database)/documents/izin/$(resource.data.sesiId + '_' + resource.data.praktikanId)).data.status == 'disetujui';
+
+      allow delete: if false;
     }
 
     // ------------------------------------------------------------------

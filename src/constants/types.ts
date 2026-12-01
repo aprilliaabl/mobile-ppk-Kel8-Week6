@@ -80,6 +80,7 @@ export type StatusTagihanDenda =
   | 'BELUM_DIBAYAR'
   | 'PENDING'
   | 'LUNAS'
+  | 'FAILED'
   | 'DIBEBASKAN';
 
 export interface TagihanDenda {
@@ -95,6 +96,7 @@ export interface TagihanDenda {
   nominal: number;
   status: StatusTagihanDenda;
   alasan: string;
+  alasanPembebasan?: string;
   menitKeterlambatan: number;
   tanggalTagihan: string;
   createdAtIso: string;

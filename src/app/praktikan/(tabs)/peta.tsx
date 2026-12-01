@@ -1,11 +1,12 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { PRAKTO } from '../../../components/AuthShell';
 import { PetaLaboratoriumView } from '../../../components/PetaLaboratoriumView';
 
 export default function PetaPraktikanScreen() {
   return (
     <View style={styles.container}>
-      <PetaLaboratoriumView />
+      <PetaLaboratoriumView theme="light" />
     </View>
   );
 }
@@ -13,5 +14,6 @@ export default function PetaPraktikanScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: PRAKTO.bg,
   },
 });

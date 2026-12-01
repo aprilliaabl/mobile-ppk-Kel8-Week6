@@ -1,238 +1,285 @@
 import { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import type { PengajuanIzin } from '../constants/types';
-import { useCurrentUser } from '../hooks/use-current-user';
-import { prosesKeputusanIzin } from '../constants/izinStore';
-import { inisial } from '../constants/format';
-import { W, warnaAvatar } from '../constants/warna';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PRAKTO } from './AuthShell';
 import { Button } from './Button';
 import { ConfirmModal } from './ConfirmModal';
-import { EmptyState } from './EmptyState';
+import { Ikon } from './Ikon';
+import { inisial } from '../constants/format';
+import { prosesKeputusanIzin, useDaftarIzinAsprak } from '../constants/izinStore';
+import { KategoriIzinAI, PengajuanIzin, StatusIzin } from '../constants/types';
+import { warnaAvatar } from '../constants/warna';
+import { useCurrentUser } from '../hooks/use-current-user';
 
-interface Props {
-  data: PengajuanIzin[];
-  tampilkanInfoSesi?: boolean;
+interface DaftarIzinAsprakProps {
+  sesiId?: string;
 }
 
-function warnaStatusIzin(status: PengajuanIzin['status']) {
-  if (status === 'disetujui') {
-    return { bg: W.greenSoft, fg: W.green, teks: 'DISETUJUI' };
-  }
-  if (status === 'ditolak') {
-    return { bg: W.redSoft, fg: W.red, teks: 'DITOLAK' };
-  }
-  return { bg: 'rgba(245,158,11,0.16)', fg: W.amber, teks: 'MENUNGGU' };
-}
+const BADGE_STATUS: Record<StatusIzin, { label: string; bg: string; fg: string; border: string }> = {
+  pending: {
+    label: 'MENUNGGU',
+    bg: PRAKTO.amberSoft,
+    fg: PRAKTO.amber,
+    border: PRAKTO.amberBorder,
+  },
+  disetujui: {
+    label: 'DISETUJUI',
+    bg: PRAKTO.greenSoft,
+    fg: PRAKTO.green,
+    border: PRAKTO.greenBorder,
+  },
+  ditolak: {
+    label: 'DITOLAK',
+    bg: PRAKTO.redSoft,
+    fg: PRAKTO.red,
+    border: PRAKTO.redBorder,
+  },
+};
 
-function warnaKategoriAI(kategori?: string) {
-  if (kategori === 'SAKIT_MEDIS' || kategori === 'DARURAT_KELUARGA') {
-    return { bg: W.greenSoft, fg: W.green };
-  }
-  if (kategori === 'AKADEMIK_DISPENSASI' || kategori === 'KEPERLUAN_PRIBADI') {
-    return { bg: W.blueSoft, fg: W.blue };
-  }
-  return { bg: 'rgba(245,158,11,0.16)', fg: W.amber };
-}
+const LABEL_AI_KATEGORI: Record<KategoriIzinAI, { text: string; bg: string; fg: string }> = {
+  SAKIT_MEDIS: { text: 'Indikasi Medis', bg: PRAKTO.emeraldSoft, fg: PRAKTO.primary },
+  DARURAT_KELUARGA: { text: 'Darurat Keluarga', bg: PRAKTO.amberSoft, fg: PRAKTO.amber },
+  AKADEMIK_DISPENSASI: { text: 'Dispensasi Akademik', bg: PRAKTO.greenSoft, fg: PRAKTO.green },
+  KEPERLUAN_PRIBADI: { text: 'Keperluan Pribadi', bg: PRAKTO.track, fg: PRAKTO.sub },
+  PERLU_TINJAUAN: { text: 'Perlu Tinjauan', bg: PRAKTO.redSoft, fg: PRAKTO.red },
+};
 
-/**
- * FR-13: Komponen pengelolaan pengajuan izin untuk asprak beserta referensi klasifikasi AI.
- */
-export function DaftarIzinAsprak({ data, tampilkanInfoSesi = false }: Props) {
-  const asprak = useCurrentUser('asprak');
-  const [targetModal, setTargetModal] = useState<{
+export function DaftarIzinAsprak({ sesiId }: DaftarIzinAsprakProps) {
+  const user = useCurrentUser('asprak');
+  const daftarIzin = useDaftarIzinAsprak(sesiId, 'asprak');
+
+  const [konfirmasi, setKonfirmasi] = useState<{
     izin: PengajuanIzin;
     keputusan: 'disetujui' | 'ditolak';
   } | null>(null);
-  const [processingId, setProcessingId] = useState<string | null>(null);
-  const [errorPesan, setErrorPesan] = useState<string | null>(null);
+  const [memprosesId, setMemprosesId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  if (data.length === 0) {
+  const handleConfirm = async () => {
+    if (!konfirmasi) return;
+    const { izin, keputusan } = konfirmasi;
+    setKonfirmasi(null);
+    setMemprosesId(izin.id);
+    setErrorMsg(null);
+    try {
+      const hasil = await prosesKeputusanIzin({
+        izinId: izin.id,
+        keputusan,
+        asprak: user,
+      });
+      if (!hasil.ok) {
+        setErrorMsg(hasil.error ?? 'Gagal memproses pengajuan izin.');
+      }
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : 'Gagal memproses pengajuan izin.');
+    } finally {
+      setMemprosesId(null);
+    }
+  };
+
+  if (daftarIzin.length === 0) {
     return (
-      <EmptyState
-        ikon="kosong"
-        judul="Belum ada pengajuan izin"
-        deskripsi="Permohonan izin ketidakhadiran dari praktikan beserta hasil klasifikasi AI akan tampil di sini."
-      />
+      <View style={styles.emptyBox}>
+        <View style={styles.emptyIconWrap}>
+          <Ikon nama="kosong" size={24} color={PRAKTO.muted} />
+        </View>
+        <Text style={styles.emptyTitle}>Belum ada pengajuan izin</Text>
+        <Text style={styles.emptyText}>
+          Pengajuan izin praktikan untuk sesi ini akan tampil di sini beserta klasifikasi AI sebagai referensi.
+        </Text>
+      </View>
     );
   }
 
-  const eksekusiKeputusan = async () => {
-    if (!targetModal || processingId) return;
-    setProcessingId(targetModal.izin.id);
-    setErrorPesan(null);
-
-    const hasil = await prosesKeputusanIzin({
-      izinId: targetModal.izin.id,
-      keputusan: targetModal.keputusan,
-      asprak,
-    });
-
-    setProcessingId(null);
-    if (!hasil.ok) {
-      setErrorPesan(hasil.error ?? 'Gagal memproses pengajuan izin.');
-      return;
-    }
-    setTargetModal(null);
-  };
-
   return (
-    <View style={styles.wrap}>
-      {!!errorPesan && (
+    <View style={styles.container}>
+      {!!errorMsg && (
         <View style={styles.errBox}>
-          <Text style={styles.errText}>{errorPesan}</Text>
+          <Ikon nama="peringatan" size={16} color={PRAKTO.red} />
+          <Text style={styles.errText}>{errorMsg}</Text>
         </View>
       )}
 
-      {data.map((item) => {
-        const badge = warnaStatusIzin(item.status);
+      {daftarIzin.map((item) => {
+        const st = BADGE_STATUS[item.status];
         const ai = item.klasifikasiAI;
-        const aiBadge = warnaKategoriAI(ai?.kategori);
-        const sedangPending = item.status === 'pending';
+        const aiMeta = ai ? LABEL_AI_KATEGORI[ai.kategori] : null;
+        const sediaDiproses = item.status === 'pending';
+        const sedangLoading = memprosesId === item.id;
 
         return (
-          <View key={item.id} style={styles.card}>
-            {/* Header informasi praktikan & status pengajuan */}
-            <View style={styles.head}>
-              <View style={[styles.avatar, { backgroundColor: warnaAvatar(item.namaPraktikan) }]}>
-                <Text style={styles.avatarText}>{inisial(item.namaPraktikan)}</Text>
+          <View
+            key={item.id}
+            style={[styles.card, sediaDiproses && styles.cardPending]}
+          >
+            {/* Cream / Header Strip */}
+            <View style={[styles.cardTopStrip, sediaDiproses && styles.cardTopStripPending]}>
+              <View style={[styles.statusBadge, { backgroundColor: st.bg, borderColor: st.border }]}>
+                <Text style={[styles.statusText, { color: st.fg }]}>{st.label}</Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.nama}>{item.namaPraktikan}</Text>
-                <Text style={styles.nim}>
-                  NIM: {item.nimPraktikan}
-                  {tampilkanInfoSesi ? ` • ${item.namaSesi} (${item.kelas})` : ''}
-                </Text>
-                <Text style={styles.waktu}>
-                  Diajukan: {item.tanggalPengajuan} • {item.waktuPengajuan} WIB
-                </Text>
-              </View>
-              <View style={[styles.statusPill, { backgroundColor: badge.bg }]}>
-                <Text style={[styles.statusPillText, { color: badge.fg }]}>{badge.teks}</Text>
-              </View>
+              <Text style={styles.timeMeta}>
+                {item.tanggalPengajuan} • {item.waktuPengajuan} WIB
+              </Text>
             </View>
 
-            {/* Alasan ketidakhadiran praktikan */}
-            <View style={styles.alasanBox}>
-              <Text style={styles.alasanLabel}>ALASAN KETIDAKHADIRAN</Text>
-              <Text style={styles.alasanText}>&quot;{item.alasan}&quot;</Text>
-            </View>
-
-            {/* Hasil klasifikasi AI sebagai referensi asprak (FR-12 & FR-13) */}
-            <View style={styles.aiBox}>
-              <View style={styles.aiHeader}>
-                <Text style={styles.aiTitle}>KLASIFIKASI AI (REFERENSI ASPRAK)</Text>
-                <View style={[styles.aiPill, { backgroundColor: aiBadge.bg }]}>
-                  <Text style={[styles.aiPillText, { color: aiBadge.fg }]}>
-                    {ai?.rekomendasi ?? 'Perlu Tinjauan Manual'}
+            <View style={styles.cardBody}>
+              {/* Mahasiswa row */}
+              <View style={styles.studentRow}>
+                <View style={[styles.avatar, { backgroundColor: warnaAvatar(item.namaPraktikan) }]}>
+                  <Text style={styles.avatarText}>{inisial(item.namaPraktikan)}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.studentName}>{item.namaPraktikan}</Text>
+                  <Text style={styles.studentMeta}>
+                    NIM {item.nimPraktikan} • {item.namaSesi} ({item.kelas})
                   </Text>
                 </View>
               </View>
-              <Text style={styles.aiDesc}>
-                {ai?.catatanReferensi ??
-                  'Klasifikasi AI digunakan sebagai rekomendasi awal. Keputusan akhir ditentukan oleh asprak.'}
-              </Text>
-              <Text style={styles.aiMeta}>
-                Sentimen model: {ai?.label ? ai.label.toUpperCase() : 'TIDAK TERKLASIFIKASI'} (status:{' '}
-                {ai?.status ?? 'none'})
-              </Text>
-            </View>
 
-            {/* Tombol keputusan asprak atau keterangan sudah diproses */}
-            {sedangPending ? (
-              <View style={styles.actions}>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    label="Setujui Izin"
-                    variant="success"
-                    disabled={processingId === item.id}
-                    onPress={() => {
-                      setErrorPesan(null);
-                      setTargetModal({ izin: item, keputusan: 'disetujui' });
-                    }}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    label="Tolak Izin"
-                    variant="danger"
-                    disabled={processingId === item.id}
-                    onPress={() => {
-                      setErrorPesan(null);
-                      setTargetModal({ izin: item, keputusan: 'ditolak' });
-                    }}
-                  />
-                </View>
+              {/* Alasan */}
+              <View style={styles.alasanBox}>
+                <Text style={styles.alasanLabel}>ALASAN IZIN</Text>
+                <Text style={styles.alasanText}>{item.alasan}</Text>
               </View>
-            ) : (
-              <View style={styles.processedRow}>
-                <Text style={styles.processedText}>
-                  Keputusan telah dikunci ({badge.teks})
-                  {item.diprosesOleh ? ` oleh ${item.diprosesOleh}` : ''}.
+
+              {/* Klasifikasi AI Referensi */}
+              {ai && aiMeta && (
+                <View style={styles.aiBox}>
+                  <View style={styles.aiHeaderRow}>
+                    <Text style={styles.aiTitle}>Referensi AI</Text>
+                    <View style={[styles.aiPill, { backgroundColor: aiMeta.bg }]}>
+                      <Text style={[styles.aiPillText, { color: aiMeta.fg }]}>{aiMeta.text}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.aiDesc}>{ai.catatanReferensi}</Text>
+                  <Text style={styles.aiDisclaimer}>Rekomendasi: {ai.rekomendasi}</Text>
+                </View>
+              )}
+
+              {/* Aksi Asprak */}
+              {sediaDiproses ? (
+                <View style={styles.actionRow}>
+                  <Pressable
+                    onPress={() => setKonfirmasi({ izin: item, keputusan: 'ditolak' })}
+                    disabled={sedangLoading}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.btnTolak,
+                      sedangLoading && { opacity: 0.55 },
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    <Text style={styles.btnTolakText}>Tolak</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setKonfirmasi({ izin: item, keputusan: 'disetujui' })}
+                    disabled={sedangLoading}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.btnTerima,
+                      sedangLoading && { opacity: 0.55 },
+                      pressed && { opacity: 0.9 },
+                    ]}
+                  >
+                    {sedangLoading ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Text style={styles.btnTerimaText}>Terima Izin</Text>
+                        <Ikon nama="centang" size={15} color="#FFFFFF" />
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+              ) : (
+                <Text style={styles.processedFoot}>
+                  Diproses oleh {item.diprosesOleh || 'Asprak'}
                 </Text>
-              </View>
-            )}
+              )}
+            </View>
           </View>
         );
       })}
 
       <ConfirmModal
-        visible={targetModal !== null}
-        onClose={() => setTargetModal(null)}
-        ikon={targetModal?.keputusan === 'disetujui' ? 'centang' : 'kunci'}
-        tone={targetModal?.keputusan === 'disetujui' ? 'success' : 'danger'}
+        visible={!!konfirmasi}
+        onClose={() => setKonfirmasi(null)}
+        ikon={konfirmasi?.keputusan === 'disetujui' ? 'centang' : 'peringatan'}
+        tone={konfirmasi?.keputusan === 'ditolak' ? 'danger' : 'success'}
         title={
-          targetModal?.keputusan === 'disetujui'
+          konfirmasi?.keputusan === 'disetujui'
             ? 'Setujui Pengajuan Izin?'
             : 'Tolak Pengajuan Izin?'
         }
         message={
-          targetModal
-            ? `Kamu akan ${
-                targetModal.keputusan === 'disetujui' ? 'menyetujui' : 'menolak'
-              } permohonan izin dari ${targetModal.izin.namaPraktikan} (${targetModal.izin.nimPraktikan}). Keputusan yang disimpan tidak dapat diubah kembali.`
+          konfirmasi
+            ? konfirmasi.keputusan === 'disetujui'
+              ? `Izinkan ${konfirmasi.izin.namaPraktikan} tidak menghadiri sesi ${konfirmasi.izin.namaSesi} (${konfirmasi.izin.kelas}) tanpa denda keterlambatan.`
+              : `Tolak permohonan izin dari ${konfirmasi.izin.namaPraktikan}? Mahasiswa tetap wajib presensi atau berstatus tidak hadir.`
             : ''
         }
         actions={
           <>
             <Button
-              label={
-                processingId
-                  ? 'Menyimpan...'
-                  : targetModal?.keputusan === 'disetujui'
-                  ? 'Ya, Setujui Izin'
-                  : 'Ya, Tolak Izin'
-              }
-              variant={targetModal?.keputusan === 'disetujui' ? 'success' : 'danger'}
-              disabled={!!processingId}
-              onPress={eksekusiKeputusan}
+              label={konfirmasi?.keputusan === 'disetujui' ? 'Ya, Terima Izin' : 'Ya, Tolak'}
+              variant={konfirmasi?.keputusan === 'ditolak' ? 'danger' : 'success'}
+              onPress={handleConfirm}
             />
-            <Button label="Batal" variant="ghost" onPress={() => setTargetModal(null)} />
+            <Button label="Batal" variant="ghost" onPress={() => setKonfirmasi(null)} />
           </>
         }
+        theme="light"
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 12 },
+  container: { gap: 12 },
   errBox: {
-    backgroundColor: W.redSoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: PRAKTO.redSoft,
+    borderWidth: 1,
+    borderColor: PRAKTO.redBorder,
     borderRadius: 12,
     padding: 12,
-    borderWidth: 1,
-    borderColor: W.red,
   },
-  errText: { color: W.red, fontSize: 13, fontWeight: '600' },
+  errText: { flex: 1, fontSize: 12.5, color: PRAKTO.red, fontWeight: '600' },
   card: {
-    backgroundColor: W.bg,
-    borderRadius: 16,
-    padding: 14,
-    gap: 12,
+    backgroundColor: PRAKTO.card,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: W.line,
+    borderColor: PRAKTO.border,
+    overflow: 'hidden',
   },
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  cardPending: {
+    borderColor: PRAKTO.amberBorder,
+  },
+  cardTopStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: PRAKTO.track,
+    borderBottomWidth: 1,
+    borderBottomColor: PRAKTO.border,
+  },
+  cardTopStripPending: {
+    backgroundColor: PRAKTO.amberSoft,
+    borderBottomColor: PRAKTO.amberBorder,
+  },
+  statusBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  statusText: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4 },
+  timeMeta: { fontSize: 11, fontFamily: PRAKTO.mono, color: PRAKTO.sub },
+  cardBody: { padding: 14, gap: 12 },
+  studentRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   avatar: {
     width: 40,
     height: 40,
@@ -240,48 +287,78 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  nama: { fontSize: 15, fontWeight: '800', color: W.text },
-  nim: { fontSize: 12, color: W.sub, marginTop: 1 },
-  waktu: { fontSize: 11, color: W.sub, marginTop: 2 },
-  statusPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
-  statusPillText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  avatarText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  studentName: { fontSize: 15, fontWeight: '800', color: PRAKTO.text },
+  studentMeta: { fontSize: 12, color: PRAKTO.sub, marginTop: 1 },
   alasanBox: {
-    backgroundColor: W.card,
+    backgroundColor: PRAKTO.bg,
     borderRadius: 12,
     padding: 12,
-    gap: 4,
     borderWidth: 1,
-    borderColor: W.line,
+    borderColor: PRAKTO.border,
+    gap: 4,
   },
-  alasanLabel: { fontSize: 10, fontWeight: '800', color: W.sub, letterSpacing: 0.5 },
-  alasanText: { fontSize: 13, color: W.text, lineHeight: 19 },
+  alasanLabel: { fontSize: 10, fontWeight: '800', color: PRAKTO.muted, letterSpacing: 0.6 },
+  alasanText: { fontSize: 13.5, color: PRAKTO.text, lineHeight: 20 },
   aiBox: {
-    backgroundColor: W.cardAlt,
+    backgroundColor: PRAKTO.track,
     borderRadius: 12,
-    padding: 12,
-    gap: 6,
+    padding: 11,
+    gap: 5,
   },
-  aiHeader: {
+  aiHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  aiTitle: { fontSize: 11.5, fontWeight: '800', color: PRAKTO.text },
+  aiPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  aiPillText: { fontSize: 10.5, fontWeight: '800' },
+  aiDesc: { fontSize: 12, color: PRAKTO.sub, lineHeight: 17 },
+  aiDisclaimer: { fontSize: 11.5, fontWeight: '700', color: PRAKTO.primary },
+  actionRow: { flexDirection: 'row', gap: 10, marginTop: 2 },
+  btnTolak: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PRAKTO.redSoft,
+    borderWidth: 1,
+    borderColor: PRAKTO.redBorder,
+    borderRadius: 12,
+    paddingVertical: 11,
+  },
+  btnTolakText: { fontSize: 13.5, fontWeight: '800', color: PRAKTO.red },
+  btnTerima: {
+    flex: 1.4,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: 6,
+    backgroundColor: PRAKTO.primary,
+    borderRadius: 12,
+    paddingVertical: 11,
   },
-  aiTitle: { fontSize: 10, fontWeight: '800', color: W.blue, letterSpacing: 0.5 },
-  aiPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  aiPillText: { fontSize: 10, fontWeight: '800' },
-  aiDesc: { fontSize: 12, color: W.text, lineHeight: 18 },
-  aiMeta: { fontSize: 11, color: W.sub },
-  actions: { flexDirection: 'row', gap: 10 },
-  processedRow: {
-    backgroundColor: W.card,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+  btnTerimaText: { fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' },
+  processedFoot: {
+    fontSize: 11.5,
+    fontFamily: PRAKTO.mono,
+    color: PRAKTO.muted,
+    textAlign: 'right',
+  },
+  emptyBox: {
     alignItems: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: 20,
+    gap: 8,
+    backgroundColor: PRAKTO.card,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: PRAKTO.border,
   },
-  processedText: { fontSize: 12, fontWeight: '700', color: W.sub },
+  emptyIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: PRAKTO.track,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: { fontSize: 14, fontWeight: '700', color: PRAKTO.text },
+  emptyText: { fontSize: 12.5, color: PRAKTO.sub, textAlign: 'center', lineHeight: 18 },
 });
-

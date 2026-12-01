@@ -39,6 +39,7 @@ export function AksiSesi({ sesi }: { sesi: Sesi }) {
         ikon="kunci"
         tone="danger"
         title="Hapus sesi ini?"
+        theme="light"
         message={hapusGagal ?? `${sesi.nama} (${sesi.kelas}) akan dihapus dan tidak dapat dikembalikan.`}
         actions={
           <>
