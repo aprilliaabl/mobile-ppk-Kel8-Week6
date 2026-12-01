@@ -53,6 +53,7 @@ export default function BerandaPraktikan() {
   const totalDendaBelumBayar = daftarTagihan
     .filter((t) => t.status === 'BELUM_DIBAYAR' || t.status === 'FAILED')
     .reduce((acc, curr) => acc + curr.nominal, 0);
+  const dendaPendingCount = daftarTagihan.filter((t) => t.status === 'PENDING').length;
 
   // Sesi fokus untuk kartu hero atas: utamakan sesi dibuka yang belum presensi/izin.
   const sesiUtama: Sesi | undefined = useMemo(() => {
@@ -80,6 +81,7 @@ export default function BerandaPraktikan() {
 
   const adaNotifPenting =
     totalDendaBelumBayar > 0 ||
+    dendaPendingCount > 0 ||
     sesiList.some(
       (s) =>
         s.status === 'dibuka' &&
@@ -260,17 +262,20 @@ export default function BerandaPraktikan() {
           </View>
         </View>
 
-        {/* Banner Tagihan Denda (SRS 5) jika ada tunggakan */}
-        {totalDendaBelumBayar > 0 && (
+        {/* Banner Tagihan Denda (SRS 5 & SRS 6) jika ada tunggakan atau pembayaran pending */}
+        {(totalDendaBelumBayar > 0 || dendaPendingCount > 0) && (
           <Pressable
-            onPress={() => router.navigate('/praktikan/riwayat' as never)}
+            onPress={() => router.push('/praktikan/pembayaran' as never)}
             accessibilityRole="button"
             style={({ pressed }) => [styles.fineCard, pressed && { opacity: 0.85 }]}
           >
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={styles.fineTitle}>Tagihan Denda Keterlambatan</Text>
               <Text style={styles.fineSub}>
-                Total belum dibayar: Rp {totalDendaBelumBayar.toLocaleString('id-ID')} • Ketuk untuk lihat rincian
+                {totalDendaBelumBayar > 0
+                  ? `Belum dibayar: Rp ${totalDendaBelumBayar.toLocaleString('id-ID')}`
+                  : `${dendaPendingCount} transaksi menunggu pembayaran`}{' '}
+                • Ketuk untuk bayar / riwayat
               </Text>
             </View>
             <Ikon nama="panah" size={16} color={PRAKTO.red} />

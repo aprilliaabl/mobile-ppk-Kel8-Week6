@@ -1,0 +1,12 @@
+{
+  "name": "prakto-payment-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend serverless Vercel untuk integrasi Midtrans Sandbox & FCM notifikasi pembayaran Prakto (SRS 6).",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

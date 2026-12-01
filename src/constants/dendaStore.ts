@@ -11,7 +11,8 @@ import {
   where,
 } from 'firebase/firestore';
 import { COLLECTIONS, db, isFirebaseConfigured } from '../config/firebase';
-import type { Sesi, TagihanDenda } from './types';
+import { tampilkanNotifikasiLokal } from '../services/notificationService';
+import type { RiwayatPembayaran, Sesi, TagihanDenda } from './types';
 
 export const DEFAULT_GRACE_PERIOD_MENIT = 15;
 export const DEFAULT_NOMINAL_DENDA = 10000; // Rp 10.000
@@ -162,9 +163,29 @@ export const tagihanStore: TagihanDenda[] = [];
 let tagihanSnapshot: TagihanDenda[] = [];
 const listeners = new Set<() => void>();
 
+export const riwayatPembayaranStore: RiwayatPembayaran[] = [];
+let riwayatPembayaranSnapshot: RiwayatPembayaran[] = [];
+const riwayatListeners = new Set<() => void>();
+
 function emitTagihan() {
   tagihanSnapshot = [...tagihanStore];
   listeners.forEach((l) => l());
+}
+
+function emitRiwayatPembayaran() {
+  riwayatPembayaranSnapshot = [...riwayatPembayaranStore];
+  riwayatListeners.forEach((l) => l());
+}
+
+export function subscribeRiwayatPembayaran(listener: () => void): () => void {
+  riwayatListeners.add(listener);
+  return () => {
+    riwayatListeners.delete(listener);
+  };
+}
+
+export function getRiwayatPembayaranSnapshot(): RiwayatPembayaran[] {
+  return riwayatPembayaranSnapshot;
 }
 
 export function subscribeTagihan(listener: () => void): () => void {
@@ -189,10 +210,12 @@ export function upsertTagihanLokal(item: TagihanDenda) {
   emitTagihan();
 }
 
-/** Mengosongkan cache lokal tagihan saat logout agar data akun lama tidak tertinggal. */
+/** Mengosongkan cache lokal tagihan & riwayat pembayaran saat logout agar data akun lama tidak tertinggal. */
 export function bersihkanTagihanLokal() {
   tagihanStore.splice(0, tagihanStore.length);
   emitTagihan();
+  riwayatPembayaranStore.splice(0, riwayatPembayaranStore.length);
+  emitRiwayatPembayaran();
 }
 
 /**
@@ -352,10 +375,32 @@ export function useTagihanPraktikan(praktikanId?: string): TagihanDenda[] {
             }
             changed = true;
           } else if (change.type === 'modified') {
+            const statusSebelumnya = idx !== -1 ? tagihanStore[idx].status : undefined;
             if (idx !== -1) {
               tagihanStore[idx] = { ...item, id: docId };
             } else {
               tagihanStore.unshift({ ...item, id: docId });
+            }
+            if (statusSebelumnya && statusSebelumnya !== item.status) {
+              if (item.status === 'LUNAS') {
+                void tampilkanNotifikasiLokal({
+                  title: 'Pembayaran denda berhasil',
+                  body: `Tagihan ${item.namaSesi} (Rp ${item.nominal.toLocaleString('id-ID')}) telah lunas.`,
+                  data: { tipe: 'pembayaran_lunas', tagihanId: docId },
+                });
+              } else if (item.status === 'FAILED') {
+                void tampilkanNotifikasiLokal({
+                  title: 'Pembayaran denda gagal',
+                  body: `Pembayaran ${item.namaSesi} (Rp ${item.nominal.toLocaleString('id-ID')}) gagal. Silakan coba lagi.`,
+                  data: { tipe: 'pembayaran_gagal', tagihanId: docId },
+                });
+              } else if (item.status === 'PENDING' && statusSebelumnya === 'BELUM_DIBAYAR') {
+                void tampilkanNotifikasiLokal({
+                  title: 'Menunggu penyelesaian pembayaran',
+                  body: `Transaksi Midtrans untuk ${item.namaSesi} sedang diproses.`,
+                  data: { tipe: 'pembayaran_pending', tagihanId: docId },
+                });
+              }
             }
             changed = true;
           } else if (change.type === 'removed') {
@@ -468,4 +513,64 @@ export function useSemuaTagihan(): TagihanDenda[] {
   }, []);
 
   return list;
+}
+
+/**
+ * FR-18: Hook reaktif untuk riwayat transaksi pembayaran Midtrans milik praktikan.
+ */
+export function useRiwayatPembayaranPraktikan(praktikanId?: string): RiwayatPembayaran[] {
+  const list = useSyncExternalStore(
+    subscribeRiwayatPembayaran,
+    getRiwayatPembayaranSnapshot,
+    getRiwayatPembayaranSnapshot
+  );
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || !db || !praktikanId) return;
+
+    const q = query(
+      collection(db, COLLECTIONS.RIWAYAT_PEMBAYARAN),
+      where('praktikanId', '==', praktikanId)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        let changed = false;
+        snap.docChanges().forEach((change) => {
+          const item = change.doc.data() as RiwayatPembayaran;
+          const docId = change.doc.id || item.id;
+          const idx = riwayatPembayaranStore.findIndex((r) => r.id === docId);
+
+          if (change.type === 'removed') {
+            if (idx !== -1) {
+              riwayatPembayaranStore.splice(idx, 1);
+              changed = true;
+            }
+          } else {
+            if (idx === -1) riwayatPembayaranStore.unshift({ ...item, id: docId });
+            else riwayatPembayaranStore[idx] = { ...item, id: docId };
+            changed = true;
+          }
+        });
+        if (changed) emitRiwayatPembayaran();
+      },
+      (err) => {
+        console.warn('[Firestore] Listener riwayat pembayaran error:', err);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [praktikanId]);
+
+  return useMemo(() => {
+    const filtered = praktikanId
+      ? list.filter((r) => r.praktikanId === praktikanId)
+      : list;
+    return [...filtered].sort((a, b) =>
+      (b.waktuTransaksiIso || b.updatedAtIso || '').localeCompare(
+        a.waktuTransaksiIso || a.updatedAtIso || ''
+      )
+    );
+  }, [list, praktikanId]);
 }

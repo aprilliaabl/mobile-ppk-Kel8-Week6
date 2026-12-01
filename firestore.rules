@@ -313,6 +313,16 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
+    // FR-17, FR-18 (SRS 6): riwayat transaksi pembayaran Midtrans.
+    // Hanya ditulis oleh backend Vercel (Firebase Admin SDK) setelah verifikasi webhook/status.
+    // ------------------------------------------------------------------
+    match /riwayatPembayaran/{transaksiId} {
+      allow read: if isAslab() || isAsprak()
+        || (isActiveUser() && resource.data.praktikanId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // ------------------------------------------------------------------
     // FR-11 s.d. FR-14: pengajuan izin dan keputusan asprak
     // ------------------------------------------------------------------
     match /izin/{izinId} {
