@@ -237,7 +237,7 @@ export default function DetailSesiPraktikan() {
                   ? 'Permohonan Izin Disetujui'
                   : existingIzin.status === 'ditolak'
                     ? 'Permohonan Izin Ditolak'
-                    : 'Menunggu Persetujuan Asisten'}
+                    : 'Menunggu Persetujuan Asprak'}
               </Text>
 
               <Text style={styles.panelText}>
@@ -245,8 +245,8 @@ export default function DetailSesiPraktikan() {
               </Text>
 
               {!!existingIzin.diprosesOleh && (
-                <Text style={styles.asistenNote}>
-                  Diproses oleh asisten: {existingIzin.diprosesOleh}
+                <Text style={styles.asprakNote}>
+                  Diproses oleh asprak: {existingIzin.diprosesOleh}
                 </Text>
               )}
             </View>
@@ -255,7 +255,7 @@ export default function DetailSesiPraktikan() {
               <Ikon nama="kunci" size={34} color={W.sub} />
               <Text style={styles.panelTitle}>Sesi belum dibuka</Text>
               <Text style={styles.panelText}>
-                Tunggu asisten membuka sesi. Tombol presensi akan aktif setelahnya.
+                Tunggu asprak membuka sesi. Tombol presensi akan aktif setelahnya.
               </Text>
             </View>
           ) : sesi.status === 'ditutup' ? (
@@ -281,8 +281,8 @@ export default function DetailSesiPraktikan() {
                 Kamu dapat melakukan presensi sekarang.
               </Text>
               {!!sesi.catatan && (
-                <Text style={styles.asistenNote}>
-                  Catatan asisten: {sesi.catatan}
+                <Text style={styles.asprakNote}>
+                  Catatan asprak: {sesi.catatan}
                 </Text>
               )}
             </View>
@@ -480,10 +480,10 @@ export default function DetailSesiPraktikan() {
         }
         message={
           existingIzin?.status === 'disetujui'
-            ? 'Permohonan izin ketidakhadiranmu telah disetujui oleh asisten.'
+            ? 'Permohonan izin ketidakhadiranmu telah disetujui oleh asprak.'
             : existingIzin?.status === 'ditolak'
-              ? 'Permohonan izin ketidakhadiranmu ditolak oleh asisten.'
-              : 'Permohonan izin ketidakhadiranmu telah disimpan dan sedang menunggu persetujuan asisten.'
+              ? 'Permohonan izin ketidakhadiranmu ditolak oleh asprak.'
+              : 'Permohonan izin ketidakhadiranmu telah disimpan dan sedang menunggu persetujuan asprak.'
         }
         actions={
           <>
@@ -674,7 +674,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 19,
   },
-  asistenNote: {
+  asprakNote: {
     fontSize: 13,
     color: W.text,
     textAlign: 'center',

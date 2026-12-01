@@ -28,8 +28,12 @@ service cloud.firestore {
     }
 
     // Satu akun boleh memiliki dua peran, jadi pemeriksaan memakai "mengandung", bukan "sama dengan".
-    function isAsisten() {
-      return isActiveUser() && ('asisten' in daftarRole(profilSaya()));
+    function isAslab() {
+      return isActiveUser() && ('aslab' in daftarRole(profilSaya()));
+    }
+
+    function isAsprak() {
+      return isActiveUser() && ('asprak' in daftarRole(profilSaya()));
     }
 
     function isPraktikan() {
@@ -48,7 +52,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // Konfigurasi sistem (mis. kode verifikasi asisten): tidak dapat dibaca/ditulis dari aplikasi.
+    // Konfigurasi sistem (mis. kode verifikasi asprak): tidak dapat dibaca/ditulis dari aplikasi.
     // Rules lain tetap dapat memakai get() untuk membandingkan nilainya.
     // ------------------------------------------------------------------
     match /config/{docId} {
@@ -72,17 +76,17 @@ service cloud.firestore {
     match /users/{userId} {
 
       allow get: if isAuthenticated()
-        && (request.auth.uid == userId || isAsisten());
+        && (request.auth.uid == userId || isAslab());
 
       // Aslab membutuhkan daftar akun untuk memasukkan anggota ke laboratorium berdasarkan NIM.
-      allow list: if isAsisten();
+      allow list: if isAslab();
 
-      // Registrasi: peran boleh praktikan, asisten, atau keduanya. Peran asisten hanya diterima
-      // bila kode verifikasi yang dikirim sama dengan config/registrasi.kodeAsisten.
+      // Registrasi: peran boleh praktikan, asprak, atau keduanya. Peran asprak hanya diterima
+      // bila kode verifikasi yang dikirim sama dengan config/registrasi.kodeAsprak.
       allow create: if isAuthenticated()
         && request.auth.uid == userId
         && request.resource.data.keys().hasAll(['uid', 'nama', 'nim', 'email', 'roles', 'accountStatus', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['uid', 'nama', 'nim', 'email', 'kelas', 'roles', 'accountStatus', 'kodeAsisten', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'nama', 'nim', 'email', 'kelas', 'roles', 'accountStatus', 'kodeAslab', 'kodeAsprak', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.nama is string
         && request.resource.data.nama.size() >= 3
@@ -97,14 +101,24 @@ service cloud.firestore {
         && request.resource.data.roles is list
         && request.resource.data.roles.size() >= 1
         && request.resource.data.roles.size() <= 2
-        && request.resource.data.roles.hasOnly(['praktikan', 'asisten'])
+        && request.resource.data.roles.hasOnly(['praktikan', 'asprak', 'aslab'])
+        && !('aslab' in request.resource.data.roles && 'asprak' in request.resource.data.roles)
         && (
-          !('asisten' in request.resource.data.roles)
+          !('aslab' in request.resource.data.roles)
           || (
-            ('kodeAsisten' in request.resource.data)
+            ('kodeAslab' in request.resource.data)
             && exists(/databases/$(database)/documents/config/registrasi)
-            && request.resource.data.kodeAsisten
-              == get(/databases/$(database)/documents/config/registrasi).data.kodeAsisten
+            && request.resource.data.kodeAslab
+              == get(/databases/$(database)/documents/config/registrasi).data.kodeAslab
+          )
+        )
+        && (
+          !('asprak' in request.resource.data.roles)
+          || (
+            ('kodeAsprak' in request.resource.data)
+            && exists(/databases/$(database)/documents/config/registrasi)
+            && request.resource.data.kodeAsprak
+              == get(/databases/$(database)/documents/config/registrasi).data.kodeAsprak
           )
         )
         // NIM harus sudah diklaim lewat nimIndex pada batch yang sama (create-only, sehingga unik).
@@ -144,7 +158,7 @@ service cloud.firestore {
     match /laboratorium/{labId} {
       allow read: if isActiveUser();
 
-      allow create, update: if isAsisten()
+      allow create, update: if isAslab()
         && request.resource.data.nama is string
         && request.resource.data.nama.size() > 0
         && request.resource.data.nama.size() <= 100
@@ -166,7 +180,7 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isAsisten();
+      allow delete: if isAslab();
     }
 
     // ------------------------------------------------------------------
@@ -174,19 +188,19 @@ service cloud.firestore {
     // ID dokumen = laboratoriumId_userId, sehingga seseorang tidak dapat terdaftar ganda di satu lab.
     // ------------------------------------------------------------------
     match /laboratoriumAnggota/{anggotaId} {
-      allow read: if isAsisten()
+      allow read: if isAslab()
         || (isActiveUser() && resource.data.userId == request.auth.uid);
 
-      allow create, update: if isAsisten()
+      allow create, update: if isAslab()
         && request.resource.data.userId is string
         && request.resource.data.laboratoriumId is string
-        && request.resource.data.role in ['praktikan', 'asisten']
+        && request.resource.data.role in ['praktikan', 'asprak']
         && request.resource.data.nama is string
         && request.resource.data.nim is string
         && request.resource.data.kelas is string
         && anggotaId == request.resource.data.laboratoriumId + '_' + request.resource.data.userId;
 
-      allow delete: if isAsisten();
+      allow delete: if isAslab();
     }
 
     // ------------------------------------------------------------------
@@ -195,13 +209,13 @@ service cloud.firestore {
     match /sesi/{sesiId} {
       allow read: if isActiveUser();
 
-      allow create, update: if isAsisten()
+      allow create, update: if isAsprak()
         && request.resource.data.nama is string
         && request.resource.data.nama.size() > 0
         && request.resource.data.kelas is string
         && request.resource.data.status in ['belum_dibuka', 'dibuka', 'ditutup'];
 
-      allow delete: if isAsisten();
+      allow delete: if isAsprak();
     }
 
     // ------------------------------------------------------------------
@@ -211,7 +225,7 @@ service cloud.firestore {
     // ------------------------------------------------------------------
     match /presensi/{presensiId} {
 
-      allow read: if isAsisten()
+      allow read: if isAslab() || isAsprak()
         || (isActiveUser() && resource.data.praktikanId == request.auth.uid);
 
       allow create: if isPraktikan()
@@ -238,17 +252,17 @@ service cloud.firestore {
           get(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId)).data.longitude
         ) <= get(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId)).data.radius + 1;
 
-      // Presensi tidak dapat diubah. Hanya asisten yang dapat menghapus (mis. koreksi data).
+      // Presensi tidak dapat diubah. Hanya asprak yang dapat menghapus (mis. koreksi data).
       allow update: if false;
-      allow delete: if isAsisten();
+      allow delete: if isAslab() || isAsprak();
     }
 
     // ------------------------------------------------------------------
-    // FR-11 s.d. FR-14: pengajuan izin dan keputusan asisten
+    // FR-11 s.d. FR-14: pengajuan izin dan keputusan asprak
     // ------------------------------------------------------------------
     match /izin/{izinId} {
 
-      allow read: if isAsisten()
+      allow read: if isAslab() || isAsprak()
         || (isActiveUser() && resource.data.praktikanId == request.auth.uid);
 
       allow create: if isPraktikan()
@@ -264,8 +278,8 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && izinId == request.resource.data.sesiId + '_' + request.auth.uid;
 
-      // Hanya asisten, hanya dari status pending, dan hanya field keputusan yang boleh berubah.
-      allow update: if isAsisten()
+      // Hanya asprak, hanya dari status pending, dan hanya field keputusan yang boleh berubah.
+      allow update: if isAsprak()
         && resource.data.status == 'pending'
         && request.resource.data.status in ['disetujui', 'ditolak']
         && request.resource.data.diff(resource.data).affectedKeys()

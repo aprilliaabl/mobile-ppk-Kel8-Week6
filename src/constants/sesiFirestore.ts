@@ -138,7 +138,7 @@ export function hapusSesiFS(id: string): Promise<void> {
   return jalankan(() => deleteDoc(doc(ambilDb(), COLLECTIONS.SESI, id)));
 }
 
-/** FR-05: buka sesi dengan transaksi, supaya dua asisten yang menekan bersamaan tidak membuka dua kali. */
+/** FR-05: buka sesi dengan transaksi, supaya dua asprak yang menekan bersamaan tidak membuka dua kali. */
 export function bukaSesiFS(id: string, catatan?: string): Promise<void> {
   return jalankan(() => {
     const firestore = ambilDb();

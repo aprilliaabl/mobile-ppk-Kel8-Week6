@@ -119,7 +119,8 @@ export async function buatTagihanDenda(params: {
   // Simpan ke Firestore jika online
   if (isFirebaseConfigured && db) {
     try {
-      const ref = doc(db, COLLECTIONS.TAGIHAN, tagihanId);
+      // ✅ PERBAIKAN: COLLECTIONS.TAGIHAN diganti COLLECTIONS.DENDA
+      const ref = doc(db, COLLECTIONS.DENDA, tagihanId);
       await runTransaction(db, async (txn) => {
         const snap = await txn.get(ref);
         // FR-15 Edge Case: Cek apakah tagihan sudah pernah dibuat sebelumnya (mencegah tagihan ganda)
@@ -154,12 +155,12 @@ export async function bebaskanDendaKarenaIzin(sesiId: string, praktikanId: strin
 
   if (isFirebaseConfigured && db) {
     try {
-      const ref = doc(db, COLLECTIONS.TAGIHAN, tagihanId);
+      const ref = doc(db, COLLECTIONS.DENDA, tagihanId);
       const snap = await getDoc(ref);
       if (snap.exists()) {
         await updateDoc(ref, {
           status: 'DIBEBASKAN',
-          alasanPembebasan: 'Izin praktikum telah disetujui oleh Asisten (Excused Absence).',
+          alasanPembebasan: 'Izin praktikum telah disetujui oleh Asprak (Excused Absence).',
           updatedAt: serverTimestamp(),
         });
       }
@@ -188,8 +189,9 @@ export function useTagihanPraktikan(praktikanId?: string): TagihanDenda[] {
   useEffect(() => {
     if (!isFirebaseConfigured || !db || !praktikanId) return;
 
+    // ✅ PERBAIKAN: COLLECTIONS.TAGIHAN diganti COLLECTIONS.DENDA
     const q = query(
-      collection(db, COLLECTIONS.TAGIHAN),
+      collection(db, COLLECTIONS.DENDA),
       where('praktikanId', '==', praktikanId)
     );
 
@@ -241,7 +243,8 @@ export function useSemuaTagihan(): TagihanDenda[] {
   useEffect(() => {
     if (!isFirebaseConfigured || !db) return;
 
-    const q = query(collection(db, COLLECTIONS.TAGIHAN));
+    // ✅ PERBAIKAN: COLLECTIONS.TAGIHAN diganti COLLECTIONS.DENDA
+    const q = query(collection(db, COLLECTIONS.DENDA));
     const unsubscribe = onSnapshot(
       q,
       (snap) => {

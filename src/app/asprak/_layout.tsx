@@ -6,12 +6,11 @@ import { ToastStatusSesi } from '../../components/ToastStatusSesi';
 import { W } from '../../constants/warna';
 import { useAuth } from '../../contexts/AuthContext';
 
-export default function AsistenLayout() {
+export default function AsprakLayout() {
   const { currentUser, loading, activeRole } = useAuth();
 
   if (loading) return <View style={{ flex: 1, backgroundColor: W.bg, justifyContent: 'center' }}><LoadingState /></View>;
-  // Penjaga rute: hanya akun yang sedang memakai peran asisten.
-  if (!currentUser || activeRole !== 'asisten') return <Redirect href="/" />;
+  if (!currentUser || activeRole !== 'asprak') return <Redirect href="/" />;
 
   return (
     <View style={{ flex: 1, backgroundColor: W.bg }}>

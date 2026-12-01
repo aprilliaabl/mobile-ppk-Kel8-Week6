@@ -60,7 +60,7 @@ const emit = () => {
   listeners.forEach((l) => l());
 };
 
-// Sinkronkan perubahan presensi secara real-time ke semua subscriber rekap asisten (FR-08)
+// Sinkronkan perubahan presensi secara real-time ke semua subscriber rekap asprak (FR-08)
 subscribePresensi(() => {
   emit();
 });
@@ -219,11 +219,11 @@ export function useSesi(id: string | undefined): Sesi | undefined {
 }
 
 /**
- * FR-08: rekap kehadiran sesi untuk asisten, dari catatan presensi nyata.
+ * FR-08: rekap kehadiran sesi untuk asprak, dari catatan presensi nyata.
  * Status terlambat memakai tanda `terlambat` yang dihitung saat presensi (grace period laboratorium).
  */
-export function getRekapSesi(sesiId: string, role: Role = "asisten"): BarisRekap[] {
-  if (role !== "asisten" || !sesiId) return [];
+export function getRekapSesi(sesiId: string, role: Role = "asprak"): BarisRekap[] {
+  if (role !== "asprak" || !sesiId) return [];
   const sesi = sesiState.find((x) => x.id === sesiId);
   const mulai = sesi ? new Date(sesi.waktuMulai) : new Date();
   const batas = mulai.getHours() * 60 + mulai.getMinutes() + GRACE_BAWAAN_MENIT;
@@ -242,12 +242,12 @@ export function getRekapSesi(sesiId: string, role: Role = "asisten"): BarisRekap
 }
 
 /** FR-08: hook real-time rekap kehadiran satu sesi (Firestore onSnapshot). */
-export function useRekapSesi(sesiId: string | undefined, role: Role = "asisten"): BarisRekap[] {
+export function useRekapSesi(sesiId: string | undefined, role: Role = "asprak"): BarisRekap[] {
   const version = useSyncExternalStore(subscribe, snapshotVersion, snapshotVersion);
   const presensiList = useSyncExternalStore(subscribePresensi, getPresensiSnapshot, getPresensiSnapshot);
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !db || !sesiId || role !== "asisten") return;
+    if (!isFirebaseConfigured || !db || !sesiId || role !== "asprak") return;
     const q = query(collection(db, COLLECTIONS.PRESENSI), where("sesiId", "==", sesiId));
     const unsubscribe = onSnapshot(
       q,
@@ -278,7 +278,7 @@ export function useRekapSesi(sesiId: string | undefined, role: Role = "asisten")
   return useMemo(() => {
     void version;
     void presensiList;
-    if (!sesiId || role !== "asisten") return [];
+    if (!sesiId || role !== "asprak") return [];
     return getRekapSesi(sesiId, role);
   }, [sesiId, role, version, presensiList]);
 }

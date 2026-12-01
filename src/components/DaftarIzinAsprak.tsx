@@ -35,10 +35,10 @@ function warnaKategoriAI(kategori?: string) {
 }
 
 /**
- * FR-13: Komponen pengelolaan pengajuan izin untuk asisten beserta referensi klasifikasi AI.
+ * FR-13: Komponen pengelolaan pengajuan izin untuk asprak beserta referensi klasifikasi AI.
  */
-export function DaftarIzinAsisten({ data, tampilkanInfoSesi = false }: Props) {
-  const asisten = useCurrentUser('asisten');
+export function DaftarIzinAsprak({ data, tampilkanInfoSesi = false }: Props) {
+  const asprak = useCurrentUser('asprak');
   const [targetModal, setTargetModal] = useState<{
     izin: PengajuanIzin;
     keputusan: 'disetujui' | 'ditolak';
@@ -64,7 +64,7 @@ export function DaftarIzinAsisten({ data, tampilkanInfoSesi = false }: Props) {
     const hasil = await prosesKeputusanIzin({
       izinId: targetModal.izin.id,
       keputusan: targetModal.keputusan,
-      asisten,
+      asprak,
     });
 
     setProcessingId(null);
@@ -117,10 +117,10 @@ export function DaftarIzinAsisten({ data, tampilkanInfoSesi = false }: Props) {
               <Text style={styles.alasanText}>&quot;{item.alasan}&quot;</Text>
             </View>
 
-            {/* Hasil klasifikasi AI sebagai referensi asisten (FR-12 & FR-13) */}
+            {/* Hasil klasifikasi AI sebagai referensi asprak (FR-12 & FR-13) */}
             <View style={styles.aiBox}>
               <View style={styles.aiHeader}>
-                <Text style={styles.aiTitle}>KLASIFIKASI AI (REFERENSI ASISTEN)</Text>
+                <Text style={styles.aiTitle}>KLASIFIKASI AI (REFERENSI ASPRAK)</Text>
                 <View style={[styles.aiPill, { backgroundColor: aiBadge.bg }]}>
                   <Text style={[styles.aiPillText, { color: aiBadge.fg }]}>
                     {ai?.rekomendasi ?? 'Perlu Tinjauan Manual'}
@@ -129,7 +129,7 @@ export function DaftarIzinAsisten({ data, tampilkanInfoSesi = false }: Props) {
               </View>
               <Text style={styles.aiDesc}>
                 {ai?.catatanReferensi ??
-                  'Klasifikasi AI digunakan sebagai rekomendasi awal. Keputusan akhir ditentukan oleh asisten.'}
+                  'Klasifikasi AI digunakan sebagai rekomendasi awal. Keputusan akhir ditentukan oleh asprak.'}
               </Text>
               <Text style={styles.aiMeta}>
                 Sentimen model: {ai?.label ? ai.label.toUpperCase() : 'TIDAK TERKLASIFIKASI'} (status:{' '}
@@ -137,7 +137,7 @@ export function DaftarIzinAsisten({ data, tampilkanInfoSesi = false }: Props) {
               </Text>
             </View>
 
-            {/* Tombol keputusan asisten atau keterangan sudah diproses */}
+            {/* Tombol keputusan asprak atau keterangan sudah diproses */}
             {sedangPending ? (
               <View style={styles.actions}>
                 <View style={{ flex: 1 }}>

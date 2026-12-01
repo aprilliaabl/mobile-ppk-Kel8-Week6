@@ -269,7 +269,7 @@ export default function HalamanPresensiPraktikan() {
               deskripsi={
                 praktikan.kelas
                   ? `Belum ada jadwal praktikum yang terdaftar untuk kelas ${praktikan.kelas}.`
-                  : 'Jadwal sesi praktikum akan muncul di sini setelah ditambahkan oleh asisten.'
+                  : 'Jadwal sesi praktikum akan muncul di sini setelah ditambahkan oleh asprak.'
               }
             />
           </View>
@@ -321,7 +321,7 @@ export default function HalamanPresensiPraktikan() {
 
               {!!sesi.catatan && (
                 <View style={styles.noteBox}>
-                  <Text style={styles.noteLabel}>CATATAN ASISTEN</Text>
+                  <Text style={styles.noteLabel}>CATATAN ASPRAK</Text>
                   <Text style={styles.noteText}>{sesi.catatan}</Text>
                 </View>
               )}
@@ -506,7 +506,7 @@ export default function HalamanPresensiPraktikan() {
                   <Ikon nama="kunci" size={34} color={W.sub} />
                   <Text style={styles.panelTitle}>Sesi Belum Dibuka</Text>
                   <Text style={styles.panelDesc}>
-                    Tunggu asisten membuka sesi praktikum. Status sesi di atas
+                    Tunggu asprak membuka sesi praktikum. Status sesi di atas
                     akan otomatis berubah secara real-time saat sesi dibuka.
                   </Text>
                 </View>
@@ -518,7 +518,7 @@ export default function HalamanPresensiPraktikan() {
                   </Text>
                   <Text style={styles.panelDesc}>
                     Presensi tidak dapat dilakukan karena sesi praktikum telah
-                    ditutup oleh asisten.
+                    ditutup oleh asprak.
                   </Text>
                 </View>
               ) : !validasi.lokasiValid ? (

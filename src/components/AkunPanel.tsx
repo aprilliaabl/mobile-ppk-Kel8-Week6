@@ -11,7 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCurrentUser } from '../hooks/use-current-user';
 
 /** Tab "Akun": identitas, keanggotaan laboratorium, ganti peran (bila punya dua), dan keluar. */
-export function AkunPanel({ role }: { role: 'asisten' | 'praktikan' }) {
+export function AkunPanel({ role }: { role: 'aslab' | 'asprak' | 'praktikan' }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const user = useCurrentUser(role);
@@ -38,7 +38,7 @@ export function AkunPanel({ role }: { role: 'asisten' | 'praktikan' }) {
       contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 28 }]}
     >
       <View style={styles.inner}>
-        <HeaderCard badge={role === 'asisten' ? 'ASISTEN' : 'PRAKTIKAN'} title="Akun" subtitle="Identitas dan pengaturan akun">
+        <HeaderCard badge={role === 'aslab' ? 'ASLAB' : role === 'asprak' ? 'ASPRAK' : 'PRAKTIKAN'} title="Akun" subtitle="Identitas dan pengaturan akun">
           <View style={styles.profil}>
             <View style={[styles.avatar, { backgroundColor: warnaAvatar(user.id || 'x') }]}>
               <Text style={styles.avatarText}>{inisial(user.nama || '?')}</Text>
@@ -55,11 +55,13 @@ export function AkunPanel({ role }: { role: 'asisten' | 'praktikan' }) {
         </HeaderCard>
 
         <View style={styles.card}>
-          <Text style={styles.judul}>{role === 'asisten' ? 'Laboratorium yang saya asuh' : 'Laboratorium saya'}</Text>
+          <Text style={styles.judul}>{role === 'aslab' ? 'Laboratorium yang saya kelola' : role === 'asprak' ? 'Laboratorium yang saya asuh' : 'Laboratorium saya'}</Text>
           {milikPeran.length === 0 ? (
             <Text style={styles.desc}>
-              {role === 'asisten'
-                ? 'Kamu belum ditempatkan di laboratorium tertentu. Sebagai asisten kamu tetap dapat mengelola semua laboratorium.'
+              {role === 'aslab'
+                ? 'Kamu dapat mengelola seluruh data laboratorium sesuai kewenangan Aslab.'
+                : role === 'asprak'
+                ? 'Kamu belum ditempatkan di laboratorium tertentu. Hubungi Aslab untuk distribusi laboratorium.'
                 : 'Kamu belum dimasukkan ke laboratorium mana pun. Hubungi aslab dengan menyebutkan NIM-mu.'}
             </Text>
           ) : (
@@ -81,16 +83,21 @@ export function AkunPanel({ role }: { role: 'asisten' | 'praktikan' }) {
           <View style={styles.card}>
             <Text style={styles.judul}>Ganti peran</Text>
             <Text style={styles.desc}>
-              Akunmu terdaftar sebagai asisten dan praktikan. Sekarang kamu memakai peran {role === 'asisten' ? 'Asisten' : 'Praktikan'}.
+              Akunmu memiliki lebih dari satu role. Sekarang kamu memakai peran {role === 'aslab' ? 'Aslab' : role === 'asprak' ? 'Asprak' : 'Praktikan'}.
             </Text>
-            <Button
-              label={role === 'asisten' ? 'Pindah ke peran Praktikan' : 'Pindah ke peran Asisten'}
-              variant="outline"
-              onPress={() => {
-                setActiveRole(role === 'asisten' ? 'praktikan' : 'asisten');
-                router.replace('/');
-              }}
-            />
+            <View style={{ gap: 8 }}>
+              {currentUser?.roles.filter((r) => r !== role).map((r) => (
+                <Button
+                  key={r}
+                  label={`Pindah ke peran ${r === 'aslab' ? 'Aslab' : r === 'asprak' ? 'Asprak' : 'Praktikan'}`}
+                  variant="outline"
+                  onPress={() => {
+                    setActiveRole(r);
+                    router.replace('/');
+                  }}
+                />
+              ))}
+            </View>
           </View>
         )}
 

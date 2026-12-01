@@ -10,9 +10,14 @@ import { W, warnaAvatar } from '../constants/warna';
 import { useAuth, type UserRole } from '../contexts/AuthContext';
 
 const DESKRIPSI: Record<UserRole, { judul: string; teks: string; warna: string }> = {
-  asisten: {
-    judul: 'Asisten',
-    teks: 'Kelola laboratorium, anggota, sesi praktikum, dan pantau rekap kehadiran serta izin.',
+  aslab: {
+    judul: 'Aslab',
+    teks: 'Kelola data laboratorium, konfigurasi, distribusi anggota, dan bulk import.',
+    warna: W.blue,
+  },
+  asprak: {
+    judul: 'Asprak',
+    teks: 'Kelola sesi praktikum yang menjadi tanggung jawabmu, presensi, dan pengajuan izin.',
     warna: W.blue,
   },
   praktikan: {
@@ -37,7 +42,7 @@ export default function Index() {
   }
 
   if (currentUser && activeRole) {
-    return <Redirect href={(activeRole === 'asisten' ? '/asisten/dashboard' : '/praktikan/beranda') as never} />;
+    return <Redirect href={(activeRole === 'aslab' ? '/aslab/dashboard' : activeRole === 'asprak' ? '/asprak/dashboard' : '/praktikan/beranda') as never} />;
   }
 
   return (
@@ -55,7 +60,7 @@ export default function Index() {
         {!currentUser ? (
           <View style={styles.kartu}>
             <Text style={styles.kartuJudul}>Mulai</Text>
-            <Text style={styles.desc}>Masuk dengan akunmu, atau daftar bila belum punya. Satu akun bisa menjadi praktikan sekaligus asisten.</Text>
+            <Text style={styles.desc}>Masuk dengan akunmu, atau daftar bila belum punya. Satu akun dapat memiliki lebih dari satu role sesuai kewenangan.</Text>
             <Button label="Masuk" onPress={() => router.push('/login' as never)} />
             <Button label="Daftar Akun Baru" variant="outline" onPress={() => router.push('/register' as never)} />
           </View>
@@ -67,7 +72,7 @@ export default function Index() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.nama}>Halo, {currentUser.nama}</Text>
-                <Text style={styles.desc}>Kamu terdaftar sebagai asisten dan praktikan. Pilih peran untuk sesi ini.</Text>
+                <Text style={styles.desc}>Kamu memiliki lebih dari satu peran. Pilih peran untuk sesi ini.</Text>
               </View>
             </View>
             {currentUser.roles.map((r) => (

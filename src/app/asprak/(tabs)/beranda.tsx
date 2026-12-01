@@ -8,8 +8,8 @@ import { tambahSesi, useSesiList } from '../../../constants/sesiStore';
 import { W } from '../../../constants/warna';
 import { JadwalList } from '../../../features/session/components/JadwalList';
 
-/** Tab Jadwal asisten: ringkasan satu baris, tombol tambah sesi, status per lab (dilipat), lalu daftar sesi. */
-export default function JadwalAsisten() {
+/** Tab Jadwal asprak: ringkasan satu baris, tombol tambah sesi, status per lab (dilipat), lalu daftar sesi. */
+export default function JadwalAsprak() {
   const sesiList = useSesiList();
   const [formOpen, setFormOpen] = useState(false);
   const hitung = (s: string) => sesiList.filter((x) => x.status === s).length;
@@ -17,7 +17,7 @@ export default function JadwalAsisten() {
   return (
     <>
       <JadwalList
-        role="asisten"
+        role="asprak"
         judul="Daftar Sesi"
         header={
           <View style={styles.header}>
@@ -30,7 +30,7 @@ export default function JadwalAsisten() {
             />
             <Button label="+ Tambah Sesi" onPress={() => setFormOpen(true)} />
             <Lipat judul="Status per laboratorium" info="berlangsung & berikutnya">
-              <JadwalLaboratoriumSection daftarSesi={sesiList} role="asisten" />
+              <JadwalLaboratoriumSection daftarSesi={sesiList} role="asprak" />
             </Lipat>
           </View>
         }

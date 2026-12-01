@@ -23,7 +23,7 @@ export function KontrolSesi({
   const [catatan, setCatatan] = useState("");
   const [proses, setProses] = useState<"buka" | "tutup" | null>(null); // mencegah ketukan ganda
   const [gagal, setGagal] = useState<string | null>(null);
-  const jumlahHadir = useRekapSesi(sesi.id, "asisten").length;
+  const jumlahHadir = useRekapSesi(sesi.id, "asprak").length;
 
   const pesanError = (e: unknown) =>
     e instanceof Error

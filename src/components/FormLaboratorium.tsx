@@ -6,10 +6,15 @@ import {
   Text,
   TextInput,
   View,
-  useWindowDimensions,
+  KeyboardAvoidingView,
+  Platform,
+  Modal,
+  Pressable,
 } from 'react-native';
-import { BottomSheet } from './BottomSheet';
+// Ganti import SafeAreaView ke react-native-safe-area-context
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from './Button';
+import { Ikon } from './Ikon';
 import type { DataLaboratorium, Laboratorium } from '../constants/types';
 import { W } from '../constants/warna';
 
@@ -34,7 +39,7 @@ interface FormValues {
 }
 
 export function FormLaboratorium({ visible, onClose, laboratorium, onSubmit }: Props) {
-  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -99,34 +104,13 @@ export function FormLaboratorium({ visible, onClose, laboratorium, onSubmit }: P
     const radNum = parseFloat(form.radius.replace(',', '.'));
     const graceNum = parseInt(form.gracePeriodMinutes, 10);
 
-    if (!namaTrim) {
-      setErrorMsg('Nama laboratorium wajib diisi.');
-      return;
-    }
-    if (!kodeTrim) {
-      setErrorMsg('Kode laboratorium wajib diisi (mis. LAB-01).');
-      return;
-    }
-    if (!gedungTrim) {
-      setErrorMsg('Nama gedung/lokasi wajib diisi.');
-      return;
-    }
-    if (isNaN(latNum) || latNum < -90 || latNum > 90) {
-      setErrorMsg('Latitude harus berupa angka antara -90 dan 90.');
-      return;
-    }
-    if (isNaN(lonNum) || lonNum < -180 || lonNum > 180) {
-      setErrorMsg('Longitude harus berupa angka antara -180 dan 180.');
-      return;
-    }
-    if (isNaN(radNum) || radNum <= 0 || radNum > 1000) {
-      setErrorMsg('Radius presensi harus lebih dari 0 dan maksimal 1000 meter.');
-      return;
-    }
-    if (isNaN(graceNum) || graceNum < 0 || graceNum > 120) {
-      setErrorMsg('Grace period harus berupa angka 0–120 menit.');
-      return;
-    }
+    if (!namaTrim) { setErrorMsg('Nama laboratorium wajib diisi.'); return; }
+    if (!kodeTrim) { setErrorMsg('Kode laboratorium wajib diisi (mis. LAB-01).'); return; }
+    if (!gedungTrim) { setErrorMsg('Nama gedung/lokasi wajib diisi.'); return; }
+    if (isNaN(latNum) || latNum < -90 || latNum > 90) { setErrorMsg('Latitude harus berupa angka antara -90 dan 90.'); return; }
+    if (isNaN(lonNum) || lonNum < -180 || lonNum > 180) { setErrorMsg('Longitude harus berupa angka antara -180 dan 180.'); return; }
+    if (isNaN(radNum) || radNum <= 0 || radNum > 1000) { setErrorMsg('Radius presensi harus lebih dari 0 dan maksimal 1000 meter.'); return; }
+    if (isNaN(graceNum) || graceNum < 0 || graceNum > 120) { setErrorMsg('Grace period harus berupa angka 0–120 menit.'); return; }
 
     try {
       setLoading(true);
@@ -180,69 +164,128 @@ export function FormLaboratorium({ visible, onClose, laboratorium, onSubmit }: P
   );
 
   return (
-    <BottomSheet
+    <Modal
       visible={visible}
-      onClose={onClose}
-      title={laboratorium ? 'Ubah data laboratorium' : 'Tambah laboratorium baru'}
+      animationType="slide"
+      transparent={false}
+      onRequestClose={onClose}
     >
-      <ScrollView
-        style={{ maxHeight: height * 0.58 }}
-        contentContainerStyle={{ gap: 12 }}
-        keyboardShouldPersistTaps="handled"
-      >
-        {Field({ k: 'nama', label: 'Nama Laboratorium', placeholder: 'Lab Komputer 1' })}
-
-        <View style={styles.row}>
-          {Field({ k: 'kode', label: 'Kode Lab', placeholder: 'LAB-KOM-1' })}
-          {Field({ k: 'lantai', label: 'Lantai', placeholder: '1', keyboard: 'number-pad' })}
+      <SafeAreaView style={styles.safeArea}>
+        
+        {/* HEADER */}
+        <View style={styles.header}>
+          <Pressable onPress={onClose} style={styles.closeBtn} accessibilityRole="button">
+            <Ikon nama="panah" size={20} color={W.text} />
+          </Pressable>
+          <Text style={styles.headerTitle}>
+            {laboratorium ? 'Ubah Laboratorium' : 'Tambah Laboratorium'}
+          </Text>
+          <View style={styles.spacer} /> 
+          {/* Comment dihapus dari sini agar tidak memicu error text */}
         </View>
 
-        {Field({ k: 'gedung', label: 'Nama Gedung', placeholder: 'Gedung Informatika' })}
+        {/* ISI FORM */}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={{ flex: 1 }}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+        >
+          <ScrollView
+            contentContainerStyle={{ padding: 16, paddingBottom: 60, gap: 12 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {Field({ k: 'nama', label: 'Nama Laboratorium', placeholder: 'Lab Komputer 1' })}
 
-        <View style={styles.row}>
-          {Field({
-            k: 'latitude',
-            label: 'Latitude',
-            placeholder: '-6.973000',
-            keyboard: 'numbers-and-punctuation',
-          })}
-          {Field({
-            k: 'longitude',
-            label: 'Longitude',
-            placeholder: '107.630000',
-            keyboard: 'numbers-and-punctuation',
-          })}
-        </View>
+            <View style={styles.row}>
+              {Field({ k: 'kode', label: 'Kode Lab', placeholder: 'LAB-KOM-1' })}
+              {Field({ k: 'lantai', label: 'Lantai', placeholder: '1', keyboard: 'number-pad' })}
+            </View>
 
-        <Text style={styles.seksi}>KONFIGURASI OPERASIONAL</Text>
-        {Field({
-          k: 'radius',
-          label: 'Cakupan Lokasi Presensi / Radius (Meter)',
-          placeholder: '25',
-          keyboard: 'numeric',
-        })}
+            {Field({ k: 'gedung', label: 'Nama Gedung', placeholder: 'Gedung Informatika' })}
 
-        {Field({
-          k: 'gracePeriodMinutes',
-          label: 'Grace Period Keterlambatan (Menit)',
-          placeholder: '15',
-          keyboard: 'numeric',
-        })}
+            <View style={styles.row}>
+              {Field({
+                k: 'latitude',
+                label: 'Latitude',
+                placeholder: '-6.973000',
+                keyboard: 'numbers-and-punctuation',
+              })}
+              {Field({
+                k: 'longitude',
+                label: 'Longitude',
+                placeholder: '107.630000',
+                keyboard: 'numbers-and-punctuation',
+              })}
+            </View>
 
-        <Text style={styles.seksi}>INFORMASI TAMBAHAN</Text>
-        {Field({ k: 'mataKuliah', label: 'Mata Kuliah', placeholder: 'Basis Data' })}
-        {Field({ k: 'deskripsi', label: 'Deskripsi', placeholder: 'Keterangan singkat laboratorium' })}
+            <Text style={styles.seksi}>KONFIGURASI OPERASIONAL</Text>
+            {Field({
+              k: 'radius',
+              label: 'Cakupan Lokasi Presensi / Radius (Meter)',
+              placeholder: '25',
+              keyboard: 'numeric',
+            })}
 
-        {!!errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
-      </ScrollView>
+            {Field({
+              k: 'gracePeriodMinutes',
+              label: 'Grace Period Keterlambatan (Menit)',
+              placeholder: '15',
+              keyboard: 'numeric',
+            })}
 
-      <Button label={loading ? 'Menyimpan...' : 'Simpan Laboratorium'} onPress={simpan} disabled={loading} />
-      <Button label="Batal" variant="ghost" onPress={onClose} />
-    </BottomSheet>
+            <Text style={styles.seksi}>INFORMASI TAMBAHAN</Text>
+            {Field({ k: 'mataKuliah', label: 'Mata Kuliah', placeholder: 'Basis Data' })}
+            {Field({ k: 'deskripsi', label: 'Deskripsi', placeholder: 'Keterangan singkat laboratorium' })}
+
+            {!!errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
+
+            <View style={{ gap: 10, marginTop: 20 }}>
+              <Button
+                label={loading ? 'Menyimpan...' : 'Simpan Laboratorium'}
+                onPress={simpan}
+                disabled={loading}
+              />
+              <Button label="Batal" variant="ghost" onPress={onClose} />
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: W.bg,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: W.card,
+    borderBottomWidth: 1,
+    borderBottomColor: W.line,
+  },
+  closeBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: W.cardAlt,
+    transform: [{ rotate: '180deg' }],
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: W.text,
+  },
+  spacer: {
+    width: 40,
+  },
   row: { flexDirection: 'row', gap: 10 },
   label: { fontSize: 13, fontWeight: '700', color: W.text, marginBottom: 6 },
   input: {
@@ -255,6 +298,6 @@ const styles = StyleSheet.create({
     color: W.text,
     backgroundColor: W.bg,
   },
-  seksi: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: W.sub, marginTop: 4 },
+  seksi: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: W.sub, marginTop: 8 },
   error: { fontSize: 13, color: W.red, fontWeight: '600' },
 });

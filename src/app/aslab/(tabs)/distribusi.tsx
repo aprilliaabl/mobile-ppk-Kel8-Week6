@@ -36,8 +36,6 @@ const JENIS: { key: JenisImpor; label: string }[] = [
   { key: 'asprak', label: 'Asprak' },
 ];
 
-/** FR-03 s.d. FR-06: distribusi anggota ke laboratorium dan impor massal (CSV) dengan tinjauan per baris. */
-/** `embedded`: dipakai di dalam tab Kelola, yang sudah menangani area aman bagian atas. */
 export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
   const insets = useSafeAreaInsets();
   const labs = useLaboratoriumList();
@@ -59,7 +57,7 @@ export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
   }, [muatUser]);
 
   const jmlPraktikan = anggota.filter((a) => a.role === 'praktikan').length;
-  const jmlAsprak = anggota.filter((a) => a.role === 'asisten').length;
+  const jmlAsprak = anggota.filter((a) => a.role === 'asprak').length;
 
   return (
     <ScrollView
@@ -68,7 +66,7 @@ export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.inner}>
-        <HeaderCard badge="ASISTEN" title="Anggota Laboratorium" subtitle="Masukkan, pindahkan, dan impor praktikan serta asprak">
+        <HeaderCard badge="ASLAB" title="Anggota Laboratorium" subtitle="Masukkan, pindahkan, dan impor praktikan serta asprak">
           <View style={styles.stats}>
             <StatBox label="Laboratorium" value={labs.length} />
             <StatBox label="Praktikan" value={jmlPraktikan} color={W.green} />
@@ -113,8 +111,6 @@ export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
 export default function DistribusiAsisten() {
   return <DistribusiPanel />;
 }
-
-/* ====================== DAFTAR ANGGOTA (FR-04) ====================== */
 
 function PanelAnggota({ labs, anggota, users }: { labs: Laboratorium[]; anggota: Anggota[]; users: ProfilUser[] }) {
   const [labId, setLabId] = useState<string>('semua');
@@ -162,7 +158,7 @@ function PanelAnggota({ labs, anggota, users }: { labs: Laboratorium[]; anggota:
       <View style={styles.chips}>
         <Chip label="Semua peran" aktif={role === 'semua'} onPress={() => setRole('semua')} />
         <Chip label="Praktikan" aktif={role === 'praktikan'} onPress={() => setRole('praktikan')} />
-        <Chip label="Asprak" aktif={role === 'asisten'} onPress={() => setRole('asisten')} />
+        <Chip label="Asprak" aktif={role === 'asprak'} onPress={() => setRole('asprak')} />
       </View>
       <TextInput value={cari} onChangeText={setCari} placeholder="Cari nama atau NIM" placeholderTextColor={W.sub} style={styles.input} />
 
@@ -178,7 +174,7 @@ function PanelAnggota({ labs, anggota, users }: { labs: Laboratorium[]; anggota:
               <View style={{ flex: 1 }}>
                 <Text style={styles.nama}>{a.nama}</Text>
                 <Text style={styles.sub}>
-                  {a.nim} • {a.role === 'asisten' ? 'Asprak' : 'Praktikan'}
+                  {a.nim} • {a.role === 'asprak' ? 'Asprak' : 'Praktikan'}
                   {a.kelas ? ` • ${a.kelas}` : ''}
                 </Text>
                 <Text style={styles.sub}>{lab?.nama ?? `Lab tidak dikenal (${a.laboratoriumId})`}</Text>
@@ -225,6 +221,11 @@ function FormTambah({ visible, onClose, labs, anggota, users }: { visible: boole
     const lab = labs.find((l) => l.id === labId);
     if (!user) return setGalat('Pilih akun terlebih dahulu.');
     if (!lab) return setGalat('Pilih laboratorium.');
+    
+    if (role === 'praktikan' && !kelas.trim()) {
+      return setGalat('Kelas wajib diisi untuk praktikan.');
+    }
+
     setProses(true);
     setGalat(null);
     try {
@@ -242,20 +243,22 @@ function FormTambah({ visible, onClose, labs, anggota, users }: { visible: boole
       <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 520 }} contentContainerStyle={{ gap: 12 }}>
         <Text style={styles.label}>Cari akun (NIM atau nama)</Text>
         <TextInput value={cari} onChangeText={(t) => { setCari(t); setUser(null); }} placeholder="Minimal 2 karakter" placeholderTextColor={W.sub} style={styles.input} autoCapitalize="none" />
+        
         {hasil.map((u) => (
           <Pressable key={u.uid} onPress={() => { setUser(u); setCari(`${u.nim} - ${u.nama}`); }} style={[styles.baris, user?.uid === u.uid && { borderColor: W.blue }]}>
             <View style={{ flex: 1 }}>
               <Text style={styles.nama}>{u.nama}</Text>
-              <Text style={styles.sub}>{u.nim} • {u.roles.map((r) => (r === 'asisten' ? 'asisten' : 'praktikan')).join(' & ')}</Text>
+              <Text style={styles.sub}>{u.nim} • {u.roles.join(' & ')}</Text>
             </View>
           </Pressable>
         ))}
+        
         {q.length >= 2 && hasil.length === 0 && !user && <Text style={styles.sub}>Tidak ada akun yang cocok. Pastikan yang bersangkutan sudah mendaftar.</Text>}
 
         <Text style={styles.label}>Peran di laboratorium</Text>
         <View style={styles.chips}>
           <Chip label="Praktikan" aktif={role === 'praktikan'} onPress={() => setRole('praktikan')} />
-          <Chip label="Asprak" aktif={role === 'asisten'} onPress={() => setRole('asisten')} />
+          <Chip label="Asprak" aktif={role === 'asprak'} onPress={() => setRole('asprak')} />
         </View>
 
         <Text style={styles.label}>Laboratorium</Text>
@@ -317,8 +320,6 @@ function FormPindah({ anggota, onClose, labs, semua }: { anggota: Anggota | null
     </BottomSheet>
   );
 }
-
-/* ====================== IMPOR CSV (FR-03, FR-05, FR-06) ====================== */
 
 function PanelImpor({ labs, anggota, users, onSelesai }: { labs: Laboratorium[]; anggota: Anggota[]; users: ProfilUser[]; onSelesai: () => void }) {
   const [jenis, setJenis] = useState<JenisImpor>('praktikan');
@@ -385,7 +386,6 @@ function PanelImpor({ labs, anggota, users, onSelesai }: { labs: Laboratorium[];
     try {
       const h = jenis === 'laboratorium' ? await buatLabBulk(rows, mataKuliah) : await tambahAnggotaBulk(rows, jenis, konteks);
       setHasil(h);
-      // Baris yang berhasil disimpan dikeluarkan dari daftar tinjauan; yang gagal tetap untuk diperbaiki.
       const berhasil = new Set(h.filter((x) => x.ok).map((x) => x.rowId));
       setRows((cur) => validasiSemua(cur.filter((r) => !berhasil.has(r.id)), jenis, konteks));
       onSelesai();
@@ -502,8 +502,6 @@ function FormEditBaris({ row, jenis, onClose, onSimpan }: { row: ImportRow | nul
     </BottomSheet>
   );
 }
-
-/* ====================== KOMPONEN KECIL ====================== */
 
 function Chip({ label, aktif, onPress }: { label: string; aktif: boolean; onPress: () => void }) {
   return (

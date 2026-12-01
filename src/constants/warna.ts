@@ -1,6 +1,6 @@
 import { Colors } from './theme';
 
-/** Palet hitam yang sama dengan Dashboard Asisten (Colors.dark + aksen yang dipakai di sana). */
+/** Palet hitam yang sama dengan Dashboard Asprak (Colors.dark + aksen yang dipakai di sana). */
 const d = Colors.dark;
 
 export const W = {

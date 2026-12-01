@@ -22,7 +22,7 @@ export function pesanAuth(error: unknown): string {
       return 'Login email/password belum diaktifkan di Firebase Console.';
     case 'permission-denied':
     case 'firestore/permission-denied':
-      return 'Data ditolak server. Pastikan data valid (mis. kode asisten benar dan NIM belum dipakai).';
+      return 'Data ditolak server. Pastikan data valid (mis. kode asprak benar dan NIM belum dipakai).';
     case 'unavailable':
     case 'firestore/unavailable':
       return 'Server tidak dapat dihubungi. Periksa koneksi internet.';
