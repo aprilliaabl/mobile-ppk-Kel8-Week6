@@ -8,6 +8,7 @@ import { useSemuaTagihan } from '../../../constants/dendaStore';
 import { inisial } from '../../../constants/format';
 import { useLaboratoriumList } from '../../../constants/laboratoriumStore';
 import { useSesiList } from '../../../constants/sesiStore';
+import { DashboardActivityFilterSection } from '../../../features/activity-history/components/DashboardActivityFilterSection';
 import { useSemuaAnggota } from '../../../hooks/use-anggota';
 import { useCurrentUser } from '../../../hooks/use-current-user';
 
@@ -150,9 +151,19 @@ export default function AslabDashboard() {
           </View>
         </View>
 
+        {/* Filter Kegiatan Hari/Minggu/Bulan & Riwayat Kegiatan (FR-09) */}
+        <DashboardActivityFilterSection />
+
         {/* Grouped Menu Administrasi */}
         <Text style={styles.sectionTitle}>Administrasi Laboratorium</Text>
         <View style={styles.menuCard}>
+          <MenuRow
+            ikon="riwayat"
+            judul="Filter & Riwayat Kegiatan"
+            sub="Saring aktivitas harian, mingguan, bulanan, & log sesi selesai"
+            onPress={() => router.push('/aslab/riwayat' as never)}
+          />
+          <View style={styles.divider} />
           <MenuRow
             ikon="lokasi"
             judul="Lokasi & Geofence Lab"

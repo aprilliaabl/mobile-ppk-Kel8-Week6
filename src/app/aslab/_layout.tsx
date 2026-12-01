@@ -24,6 +24,7 @@ export default function AslabLayout() {
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: PRAKTO.bg } }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="riwayat" />
       </Stack>
     </View>
   );
