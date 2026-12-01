@@ -65,7 +65,7 @@ export function LaboratoriumPanel({ embedded = false }: { embedded?: boolean }) 
       <FlatList
         data={labList}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 114 }]}
         ListHeaderComponent={
           <HeaderCard
             badge="MASTER DATA"
@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
   deleteBtn: {
     paddingVertical: 6,
     paddingHorizontal: 14,
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    backgroundColor: W.redSoft,
     borderRadius: 8,
   },
   deleteBtnText: { color: W.red, fontSize: 13, fontWeight: '700' },

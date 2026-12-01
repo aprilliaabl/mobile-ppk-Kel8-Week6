@@ -19,6 +19,7 @@ import {
 
 import { auth, COLLECTIONS, db } from '../config/firebase';
 import { hapusCacheSesi } from '../constants/cacheSesi';
+import { bersihkanTagihanLokal } from '../constants/dendaStore';
 import { bersihkanIzinLokal } from '../constants/izinStore';
 import { bersihkanPresensiLokal } from '../constants/presensiStore';
 import type { Anggota } from '../constants/types';
@@ -219,6 +220,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await hapusCacheSesi();
       bersihkanPresensiLokal();
       bersihkanIzinLokal();
+      bersihkanTagihanLokal();
       setPilihan(null);
       setKeanggotaan([]);
     }

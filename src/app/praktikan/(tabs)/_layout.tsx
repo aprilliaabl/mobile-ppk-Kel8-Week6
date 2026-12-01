@@ -1,26 +1,32 @@
 import { Tabs } from 'expo-router/js-tabs';
-import { Ikon } from '../../../components/Ikon';
-import { W } from '../../../constants/warna';
+import { PRAKTO } from '../../../components/AuthShell';
+import { PraktoTabBar, type PraktoTabItem } from '../../../components/PraktoTabBar';
 
-/** Empat tab utama. Peta dibuka lewat pintasan di Beranda. */
+const TAB_CONFIG: Record<string, PraktoTabItem> = {
+  beranda: { label: 'Home', ikon: 'beranda' },
+  riwayat: { label: 'Rekap', ikon: 'riwayat' },
+  jadwal: { label: 'Jadwal', ikon: 'jadwal' },
+  peta: { label: 'Peta', ikon: 'peta' },
+  akun: { label: 'Profil', ikon: 'akun' },
+};
+
+/** Lima tab utama Praktikan dengan floating pill navbar (Home, Rekap, Jadwal, Peta, Profil). Halaman Presensi dibuka dari sesi aktif. */
 export default function PraktikanTabs() {
   return (
     <Tabs
       backBehavior="history"
+      tabBar={(props) => <PraktoTabBar {...props} tabs={TAB_CONFIG} hideOnRoutes={['presensi']} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: W.blue,
-        tabBarInactiveTintColor: W.sub,
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
-        tabBarStyle: { backgroundColor: W.card, borderTopColor: W.line },
-        sceneStyle: { backgroundColor: W.bg },
+        sceneStyle: { backgroundColor: PRAKTO.bg },
       }}
     >
-      <Tabs.Screen name="beranda" options={{ title: 'Beranda', tabBarIcon: ({ color }) => <Ikon nama="dashboard" color={color} size={24} /> }} />
-      <Tabs.Screen name="presensi" options={{ title: 'Presensi', tabBarIcon: ({ color }) => <Ikon nama="presensi" color={color} size={24} /> }} />
-      <Tabs.Screen name="riwayat" options={{ title: 'Riwayat', tabBarIcon: ({ color }) => <Ikon nama="riwayat" color={color} size={24} /> }} />
-      <Tabs.Screen name="akun" options={{ title: 'Akun', tabBarIcon: ({ color }) => <Ikon nama="akun" color={color} size={24} /> }} />
-      <Tabs.Screen name="peta" options={{ href: null }} />
+      <Tabs.Screen name="beranda" options={{ title: 'Home' }} />
+      <Tabs.Screen name="riwayat" options={{ title: 'Rekap' }} />
+      <Tabs.Screen name="jadwal" options={{ title: 'Jadwal' }} />
+      <Tabs.Screen name="peta" options={{ title: 'Peta' }} />
+      <Tabs.Screen name="akun" options={{ title: 'Profil' }} />
+      <Tabs.Screen name="presensi" options={{ href: null }} />
     </Tabs>
   );
 }

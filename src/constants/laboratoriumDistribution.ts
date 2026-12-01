@@ -84,9 +84,9 @@ const HEADER_ASLI: Record<JenisImpor, string[]> = {
 };
 
 const CONTOH: Record<JenisImpor, string> = {
-  laboratorium: 'LAB-01,Lab Pemrograman,Gedung E,2,-7.047909,110.440866,25,15,Laboratorium praktikum',
-  praktikan: '24060123140001,Didi Pratama,IF-2B,LAB-01',
-  asprak: '24060122140010,Siti Aminah,IF-2B,LAB-01',
+  laboratorium: 'LAB-INFORMATIKA-B,Lab Informatika B,Gedung E FSM UNDIP,2,-7.0482375,110.44072,25,15,Lab Informatika B - Gedung E FSM UNDIP Lantai 2',
+  praktikan: '24060123140001,Didi Pratama,IF-A,LAB-INFORMATIKA-B',
+  asprak: '24060122140010,Siti Aminah,IF-A,LAB-INFORMATIKA-B',
 };
 
 export const NAMA_TEMPLAT: Record<JenisImpor, string> = {

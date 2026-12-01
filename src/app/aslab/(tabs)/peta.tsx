@@ -1,17 +1,14 @@
-import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PRAKTO } from '../../../components/AuthShell';
 import { PetaLaboratoriumView } from '../../../components/PetaLaboratoriumView';
 
-export default function PetaAslabScreen() {
+/** Peta lokasi semua laboratorium di area kampus untuk Aslab. */
+export default function AslabPeta() {
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.container}>
-      <PetaLaboratoriumView />
+    <View style={{ flex: 1, backgroundColor: PRAKTO.bg, paddingBottom: insets.bottom + 84 }}>
+      <PetaLaboratoriumView theme="light" />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});

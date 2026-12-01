@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { buatHtmlPetaLokasiPresensi } from '../constants/leafletMapHtml';
 import type { Laboratorium } from '../constants/types';
 import type { KoordinatPerangkat } from '../constants/validasiPresensi';
 import { W } from '../constants/warna';
@@ -13,8 +14,8 @@ export interface PetaLokasiPresensiProps {
 }
 
 /**
- * Fallback Web untuk PetaLokasiPresensi (karena react-native-maps hanya untuk Native Android/iOS).
- * Menampilkan visualisasi radar radius laboratorium, titik koordinat perangkat, dan jarak rute.
+ * Peta lokasi & radius presensi untuk Web (Leaflet + OpenStreetMap melalui iframe).
+ * Marker laboratorium biru (#208AEF), marker pengguna merah (#EF4444).
  */
 export function PetaLokasiPresensi({
   laboratorium,
@@ -22,6 +23,17 @@ export function PetaLokasiPresensi({
   jarakMeter,
   dalamRadius,
 }: PetaLokasiPresensiProps) {
+  const html = useMemo(() => {
+    if (!laboratorium) return '';
+    return buatHtmlPetaLokasiPresensi({
+      lab: laboratorium,
+      initialUserLat: koordinatPerangkat?.latitude ?? null,
+      initialUserLng: koordinatPerangkat?.longitude ?? null,
+      initialDalamRadius: dalamRadius,
+      initialJarakMeter: jarakMeter,
+    });
+  }, [laboratorium, koordinatPerangkat, dalamRadius, jarakMeter]);
+
   if (!laboratorium) {
     return (
       <View style={styles.fallbackBox}>
@@ -33,44 +45,31 @@ export function PetaLokasiPresensi({
     );
   }
 
-  const warna = dalamRadius ? W.green : W.red;
-  const bgSoft = dalamRadius ? W.greenSoft : W.redSoft;
-
   return (
     <View style={styles.container}>
-      <View
-        style={[
-          styles.radarBox,
-          koordinatPerangkat && { borderColor: warna, backgroundColor: bgSoft },
-        ]}
-      >
-        <View style={styles.radarHeader}>
-          <Ikon nama="lokasi" size={20} color={W.blue} />
-          <Text style={styles.radarTitle}>
-            Geofence {laboratorium.nama} (Radius {laboratorium.radius}m)
+      <View style={styles.mapWrap}>
+        <iframe
+          title={`Peta ${laboratorium.nama}`}
+          srcDoc={html}
+          style={{ width: '100%', height: '100%', border: 'none' }}
+        />
+      </View>
+
+      <View style={styles.legendRow}>
+        <View style={styles.legendItem}>
+          <View style={[styles.dot, { backgroundColor: W.blue }]} />
+          <Text style={styles.legendText}>
+            {laboratorium.nama} ({laboratorium.latitude.toFixed(5)}, {laboratorium.longitude.toFixed(5)}) • radius {laboratorium.radius} m
           </Text>
         </View>
-        <Text style={styles.coordText}>
-          Titik Lab: {laboratorium.latitude.toFixed(5)},{' '}
-          {laboratorium.longitude.toFixed(5)}
-        </Text>
-        {koordinatPerangkat ? (
-          <>
-            <Text style={styles.coordText}>
-              Posisi Perangkat: {koordinatPerangkat.latitude.toFixed(5)},{' '}
-              {koordinatPerangkat.longitude.toFixed(5)}
+        {koordinatPerangkat && (
+          <View style={styles.legendItem}>
+            <View style={[styles.dot, { backgroundColor: W.red }]} />
+            <Text style={styles.legendText}>
+              Posisi Kamu ({koordinatPerangkat.latitude.toFixed(5)}, {koordinatPerangkat.longitude.toFixed(5)})
+              {jarakMeter !== null ? ` • ${jarakMeter} m` : ''}
             </Text>
-            {jarakMeter !== null && (
-              <Text style={[styles.distText, { color: warna }]}>
-                Jarak ke Laboratorium: {jarakMeter} meter (
-                {dalamRadius ? 'DALAM RADIUS' : 'DI LUAR RADIUS'})
-              </Text>
-            )}
-          </>
-        ) : (
-          <Text style={styles.coordText}>
-            Menunggu pembacaan koordinat GPS perangkat...
-          </Text>
+          </View>
         )}
       </View>
     </View>
@@ -79,18 +78,23 @@ export function PetaLokasiPresensi({
 
 const styles = StyleSheet.create({
   container: { gap: 8 },
-  radarBox: {
-    backgroundColor: W.bg,
+  mapWrap: {
+    height: 220,
     borderRadius: 16,
-    padding: 16,
-    gap: 6,
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: W.line,
+    backgroundColor: '#0F172A',
   },
-  radarHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  radarTitle: { fontSize: 14, fontWeight: '800', color: W.text },
-  coordText: { fontSize: 12, color: W.sub },
-  distText: { fontSize: 13, fontWeight: '800', marginTop: 4 },
+  legendRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    paddingHorizontal: 4,
+  },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  legendText: { fontSize: 11, color: W.sub },
   fallbackBox: {
     backgroundColor: W.bg,
     borderRadius: 14,

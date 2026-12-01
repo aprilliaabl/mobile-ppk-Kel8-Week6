@@ -1,57 +1,85 @@
-import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MAX_W, W } from '../../../constants/warna';
+import { PRAKTO } from '../../../components/AuthShell';
+import { MAX_W } from '../../../constants/warna';
 import { DistribusiPanel } from './distribusi';
 import { LaboratoriumPanel } from './laboratorium';
 
-type Segmen = 'laboratorium' | 'anggota';
-
-/** Tab Kelola: menggabungkan pengelolaan laboratorium dan anggota/impor dalam satu tempat. */
-export default function KelolaAslab() {
+/** Pusat Kelola Master Data Aslab: Laboratorium & Anggota/CSV dalam satu tab Prakto. */
+export default function AslabKelola() {
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
   const insets = useSafeAreaInsets();
-  const { seg } = useLocalSearchParams<{ seg?: string }>();
-  const [segmen, setSegmen] = useState<Segmen>(seg === 'anggota' ? 'anggota' : 'laboratorium');
+  const targetSeg = tab === 'distribusi' ? 'distribusi' : 'lab';
+  const [lastParam, setLastParam] = useState(tab);
+  const [seg, setSeg] = useState<'lab' | 'distribusi'>(targetSeg);
 
-  // Pintasan dari Beranda dapat menentukan segmen yang dibuka.
-  useEffect(() => {
-    if (seg === 'anggota' || seg === 'laboratorium') setSegmen(seg);
-  }, [seg]);
+  if (tab !== lastParam) {
+    setLastParam(tab);
+    setSeg(targetSeg);
+  }
 
   return (
-    <View style={{ flex: 1, backgroundColor: W.bg }}>
-      <View style={[styles.bar, { paddingTop: insets.top + 12 }]}>
-        <View style={styles.segmen} accessibilityRole="tablist">
-          {(['laboratorium', 'anggota'] as Segmen[]).map((s) => {
-            const aktif = s === segmen;
-            return (
-              <Pressable
-                key={s}
-                onPress={() => setSegmen(s)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: aktif }}
-                style={[styles.item, aktif && styles.itemAktif]}
-              >
-                <Text style={[styles.itemText, aktif && { color: '#FFFFFF' }]}>
-                  {s === 'laboratorium' ? 'Laboratorium' : 'Anggota & Impor'}
-                </Text>
-              </Pressable>
-            );
-          })}
+    <View style={[styles.root, { paddingTop: insets.top + 14 }]}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Kelola Master Data</Text>
+        <Text style={styles.subtitle}>Konfigurasi ruang lab, geofence, kelas, & anggota</Text>
+
+        <View style={styles.segBar}>
+          <Pressable
+            onPress={() => setSeg('lab')}
+            accessibilityRole="button"
+            style={[styles.segItem, seg === 'lab' && styles.segActive]}
+          >
+            <Text style={[styles.segText, seg === 'lab' && styles.segTextActive]}>Laboratorium</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setSeg('distribusi')}
+            accessibilityRole="button"
+            style={[styles.segItem, seg === 'distribusi' && styles.segActive]}
+          >
+            <Text style={[styles.segText, seg === 'distribusi' && styles.segTextActive]}>Anggota & CSV</Text>
+          </Pressable>
         </View>
       </View>
-      <View style={{ flex: 1 }}>
-        {segmen === 'laboratorium' ? <LaboratoriumPanel embedded /> : <DistribusiPanel embedded />}
+
+      <View style={styles.panelWrap}>
+        {seg === 'lab' ? <LaboratoriumPanel embedded /> : <DistribusiPanel embedded />}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { paddingHorizontal: 16, paddingBottom: 6, width: '100%', maxWidth: MAX_W, alignSelf: 'center' },
-  segmen: { flexDirection: 'row', backgroundColor: W.card, borderRadius: 14, padding: 4, borderWidth: 1, borderColor: W.line },
-  item: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
-  itemAktif: { backgroundColor: W.blue },
-  itemText: { fontSize: 14, fontWeight: '700', color: W.sub },
+  root: { flex: 1, backgroundColor: PRAKTO.bg },
+  header: {
+    width: '100%',
+    maxWidth: MAX_W,
+    alignSelf: 'center',
+    paddingHorizontal: 18,
+    paddingBottom: 10,
+    gap: 4,
+  },
+  title: { fontSize: 22, fontWeight: '800', color: PRAKTO.text, letterSpacing: -0.3 },
+  subtitle: { fontSize: 13, color: PRAKTO.sub },
+  segBar: {
+    flexDirection: 'row',
+    backgroundColor: PRAKTO.track,
+    borderRadius: 14,
+    padding: 4,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: PRAKTO.border,
+  },
+  segItem: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  segActive: { backgroundColor: PRAKTO.primary },
+  segText: { fontSize: 13, fontWeight: '700', color: PRAKTO.sub },
+  segTextActive: { color: '#FFFFFF', fontWeight: '800' },
+  panelWrap: { flex: 1 },
 });

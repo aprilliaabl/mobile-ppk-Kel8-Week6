@@ -1,5 +1,5 @@
 import { AkunPanel } from '../../../components/AkunPanel';
 
-export default function AkunAsprak() {
-  return <AkunPanel role="asprak" />;
+export default function AsprakAkun() {
+  return <AkunPanel role="asprak" theme="light" />;
 }
