@@ -26,6 +26,7 @@ export default function AslabTabs() {
       <Tabs.Screen name="akun" options={{ title: 'Profil' }} />
       <Tabs.Screen name="laboratorium" options={{ href: null }} />
       <Tabs.Screen name="distribusi" options={{ href: null }} />
+      <Tabs.Screen name="denda" options={{ href: null }} />
     </Tabs>
   );
 }

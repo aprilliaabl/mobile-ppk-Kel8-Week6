@@ -268,9 +268,11 @@ export default function AslabDashboard() {
 
             <MenuRow
               ikon="pembayaran"
-              judul="Keuangan & Denda Terverifikasi"
-              sub="Pantau rekap penerimaan dan riwayat denda lunas via Midtrans"
-              onPress={() => router.push('/aslab/keuangan' as never)}
+              judul="Catatan Denda & Keuangan"
+              sub="Lihat praktikan terkena denda, sesi, laboratorium, & rekap lunas"
+              onPress={() =>
+                router.push('/aslab/(tabs)/kelola?tab=denda' as never)
+              }
             />
 
             <View style={styles.divider} />

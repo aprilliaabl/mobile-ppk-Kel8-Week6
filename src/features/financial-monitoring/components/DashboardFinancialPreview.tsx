@@ -9,15 +9,18 @@ import { useVerifiedFines } from '../hooks/useVerifiedFines';
 import { formatRupiahRingkas } from '../utils/financialUtils';
 import { VerifiedFineCard } from './VerifiedFineCard';
 
+const RUTE_KELOLA_DENDA = '/aslab/(tabs)/kelola?tab=denda';
+
 /**
- * Seksi ringkasan dan cuplikan riwayat keuangan denda terverifikasi pada Dashboard Aslab (FR-10).
- * Hanya menampilkan transaksi berstatus LUNAS yang telah diverifikasi Midtrans.
+ * Seksi ringkasan keuangan denda terverifikasi pada Dashboard Aslab (FR-10),
+ * dengan pintasan menuju panel Kelola -> Denda untuk melihat detail catatan denda per praktikan & laboratorium.
  */
 export function DashboardFinancialPreview() {
   const router = useRouter();
   const { riwayat, ringkasan, loading, error, muatUlang } = useVerifiedFines();
 
   const cuplikanTerbaru = riwayat.slice(0, 2);
+  const bukaKelolaDenda = () => router.push(RUTE_KELOLA_DENDA as never);
 
   return (
     <View style={styles.wrap}>
@@ -25,16 +28,16 @@ export function DashboardFinancialPreview() {
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Keuangan Denda Terverifikasi</Text>
           <Text style={styles.sub}>
-            Ringkasan penerimaan denda dari pembayaran Midtrans berstatus lunas
+            Ringkasan penerimaan denda lunas • detail catatan di Kelola → Denda
           </Text>
         </View>
 
         <Pressable
-          onPress={() => router.push('/aslab/keuangan' as never)}
+          onPress={bukaKelolaDenda}
           accessibilityRole="button"
           style={({ pressed }) => [styles.detailBtn, pressed && { opacity: 0.85 }]}
         >
-          <Text style={styles.detailBtnText}>Riwayat</Text>
+          <Text style={styles.detailBtnText}>Kelola Denda</Text>
           <Ikon nama="panahKanan" size={13} color={PRAKTO.primary} />
         </Pressable>
       </View>
@@ -53,7 +56,7 @@ export function DashboardFinancialPreview() {
           }
           icon="perisai"
           tone="emerald"
-          onPress={() => router.push('/aslab/keuangan' as never)}
+          onPress={bukaKelolaDenda}
         />
 
         <StatCard
@@ -68,7 +71,7 @@ export function DashboardFinancialPreview() {
           }
           icon="pembayaran"
           tone={ringkasan.nominalBulanIniWib > 0 ? 'green' : 'default'}
-          onPress={() => router.push('/aslab/keuangan' as never)}
+          onPress={bukaKelolaDenda}
         />
       </View>
 
@@ -86,7 +89,7 @@ export function DashboardFinancialPreview() {
           <EmptyState
             ikon="pembayaran"
             judul="Belum ada pembayaran denda terverifikasi"
-            deskripsi="Ringkasan dan riwayat hanya mencatat denda praktikum yang pembayarannya telah lunas diverifikasi Midtrans."
+            deskripsi="Ketuk Kelola Denda untuk melihat seluruh catatan denda praktikan berdasarkan status dan laboratorium."
           />
         </View>
       ) : (
@@ -96,12 +99,12 @@ export function DashboardFinancialPreview() {
           ))}
 
           <Pressable
-            onPress={() => router.push('/aslab/keuangan' as never)}
+            onPress={bukaKelolaDenda}
             accessibilityRole="button"
             style={({ pressed }) => [styles.openAllBtn, pressed && { opacity: 0.85 }]}
           >
             <Text style={styles.openAllText}>
-              Lihat Semua Riwayat Keuangan ({ringkasan.jumlahTransaksiKeseluruhan})
+              Buka Catatan Denda Lengkap di Kelola
             </Text>
             <Ikon nama="panahKanan" size={14} color={PRAKTO.primary} />
           </Pressable>
