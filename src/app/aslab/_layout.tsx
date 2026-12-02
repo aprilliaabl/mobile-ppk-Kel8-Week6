@@ -40,6 +40,7 @@ export default function AslabLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="riwayat" />
         <Stack.Screen name="jadwal" />
+        <Stack.Screen name="keuangan" />
       </Stack>
     </View>
   );
