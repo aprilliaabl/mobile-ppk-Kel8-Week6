@@ -17,6 +17,7 @@ import { Ikon, type NamaIkon } from '../../../components/Ikon';
 import { ErrorState, LoadingState } from '../../../components/StateView';
 import { StatCard } from '../../../components/StatCard';
 import { inisial } from '../../../constants/format';
+import { DashboardActivityFilterSection } from '../../../features/activity-history/components/DashboardActivityFilterSection';
 import { ScheduleDashboardPreview } from '../../../features/schedule-monitoring/components/ScheduleDashboardPreview';
 import { LabOverviewCard } from '../../../features/lab-monitoring/components/LabOverviewCard';
 import { useLabOverview } from '../../../features/lab-monitoring/hooks/useLabOverview';
@@ -195,6 +196,9 @@ export default function AslabDashboard() {
           {/* Pemantauan Jadwal FR-08 */}
           <ScheduleDashboardPreview />
 
+          {/* Filter Kegiatan Hari/Minggu/Bulan & Riwayat Kegiatan FR-09 */}
+          <DashboardActivityFilterSection />
+
           {/* Judul Daftar Status Kegiatan Laboratorium */}
           <View style={styles.sectionHeaderRow}>
             <View style={{ flex: 1 }}>
@@ -245,6 +249,15 @@ export default function AslabDashboard() {
               judul="Jadwal & Lokasi Praktikum"
               sub="Pantau sesi berlangsung, akan datang, ruang lab, & waktu WIB"
               onPress={() => router.push('/aslab/jadwal' as never)}
+            />
+
+            <View style={styles.divider} />
+
+            <MenuRow
+              ikon="riwayat"
+              judul="Filter & Riwayat Kegiatan"
+              sub="Saring aktivitas harian, mingguan, bulanan, & log sesi selesai"
+              onPress={() => router.push('/aslab/riwayat' as never)}
             />
 
             <View style={styles.divider} />

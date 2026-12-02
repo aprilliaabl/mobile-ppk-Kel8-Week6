@@ -11,19 +11,34 @@ export default function AslabLayout() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, backgroundColor: PRAKTO.bg, justifyContent: 'center' }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: PRAKTO.bg,
+          justifyContent: 'center',
+        }}
+      >
         <StatusBar style="dark" />
         <LoadingState />
       </View>
     );
   }
-  if (!currentUser || activeRole !== 'aslab') return <Redirect href="/" />;
+
+  if (!currentUser || activeRole !== 'aslab') {
+    return <Redirect href="/" />;
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: PRAKTO.bg }}>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: PRAKTO.bg } }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: PRAKTO.bg },
+        }}
+      >
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="riwayat" />
         <Stack.Screen name="jadwal" />
       </Stack>
     </View>
