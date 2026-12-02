@@ -1,3 +1,4 @@
+
 import { useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import {
@@ -16,18 +17,21 @@ import { Ikon, type NamaIkon } from '../../../components/Ikon';
 import { ErrorState, LoadingState } from '../../../components/StateView';
 import { StatCard } from '../../../components/StatCard';
 import { inisial } from '../../../constants/format';
+import { ScheduleDashboardPreview } from '../../../features/schedule-monitoring/components/ScheduleDashboardPreview';
 import { LabOverviewCard } from '../../../features/lab-monitoring/components/LabOverviewCard';
 import { useLabOverview } from '../../../features/lab-monitoring/hooks/useLabOverview';
 import type { LabActivityItem } from '../../../features/lab-monitoring/types';
 import { useCurrentUser } from '../../../hooks/use-current-user';
 
-const keyExtractorLab = (item: LabActivityItem): string => item.laboratorium.id;
+const keyExtractorLab = (item: LabActivityItem): string =>
+  item.laboratorium.id;
 
 /** Halaman Home Aslab (FR-07): menampilkan jumlah lab, jumlah praktikan unik, dan status kegiatan tiap laboratorium. */
 export default function AslabDashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const user = useCurrentUser('aslab');
+
   const {
     overview,
     acuanSekarang,
@@ -75,8 +79,11 @@ export default function AslabDashboard() {
           {/* Header Sapaan Aslab */}
           <View style={styles.headerRow}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{inisial(user.nama || 'Aslab')}</Text>
+              <Text style={styles.avatarText}>
+                {inisial(user.nama || 'Aslab')}
+              </Text>
             </View>
+
             <View style={{ flex: 1 }}>
               <Text style={styles.greeting} numberOfLines={1}>
                 Halo, {user.nama || 'Aslab'}
@@ -85,6 +92,7 @@ export default function AslabDashboard() {
                 Asisten Laboratorium • Informatika
               </Text>
             </View>
+
             <Pressable
               onPress={() => router.push('/aslab/(tabs)/peta')}
               accessibilityRole="button"
@@ -99,8 +107,11 @@ export default function AslabDashboard() {
           <View style={styles.heroCard}>
             <View style={styles.heroTopRow}>
               <View style={styles.heroBadge}>
-                <Text style={styles.heroBadgeText}>LABORATORY OVERVIEW</Text>
+                <Text style={styles.heroBadgeText}>
+                  LABORATORY OVERVIEW
+                </Text>
               </View>
+
               <Text style={styles.heroMono}>
                 {loading ? 'Memuat...' : `${overview.jumlahLabAktif} lab aktif`}
               </Text>
@@ -111,6 +122,7 @@ export default function AslabDashboard() {
                 ? 'Memuat Laboratorium...'
                 : `${overview.totalLaboratorium} Laboratorium Terdaftar`}
             </Text>
+
             <Text style={styles.heroSub}>
               {loading
                 ? 'Menyinkronkan jumlah praktikan dan status ruang laboratorium...'
@@ -119,7 +131,9 @@ export default function AslabDashboard() {
 
             <View style={styles.heroActions}>
               <Pressable
-                onPress={() => router.push('/aslab/(tabs)/kelola?tab=lab')}
+                onPress={() =>
+                  router.push('/aslab/(tabs)/kelola?tab=lab')
+                }
                 accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.heroBtnPrimary,
@@ -127,17 +141,26 @@ export default function AslabDashboard() {
                 ]}
               >
                 <Text style={styles.heroBtnPrimaryText}>Kelola Lab</Text>
-                <Ikon nama="panahKanan" size={15} color={PRAKTO.primary} />
+                <Ikon
+                  nama="panahKanan"
+                  size={15}
+                  color={PRAKTO.primary}
+                />
               </Pressable>
+
               <Pressable
-                onPress={() => router.push('/aslab/(tabs)/kelola?tab=distribusi')}
+                onPress={() =>
+                  router.push('/aslab/(tabs)/kelola?tab=distribusi')
+                }
                 accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.heroBtnSecondary,
                   pressed && { opacity: 0.85 },
                 ]}
               >
-                <Text style={styles.heroBtnSecondaryText}>Anggota & CSV</Text>
+                <Text style={styles.heroBtnSecondaryText}>
+                  Anggota & CSV
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -151,6 +174,7 @@ export default function AslabDashboard() {
               icon="grup"
               tone="emerald"
             />
+
             <StatCard
               label="Status Ruang Lab"
               value={
@@ -168,14 +192,20 @@ export default function AslabDashboard() {
             />
           </View>
 
-          {/* Judul Daftar Status Kegiatan Setiap Laboratorium */}
+          {/* Pemantauan Jadwal FR-08 */}
+          <ScheduleDashboardPreview />
+
+          {/* Judul Daftar Status Kegiatan Laboratorium */}
           <View style={styles.sectionHeaderRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.sectionTitle}>Status Kegiatan Laboratorium</Text>
+              <Text style={styles.sectionTitle}>
+                Status Kegiatan Laboratorium
+              </Text>
               <Text style={styles.sectionSub}>
                 Pemantauan aktivitas praktikum setiap laboratorium dalam WIB
               </Text>
             </View>
+
             {!loading && !error && (
               <View style={styles.countBadge}>
                 <Text style={styles.countBadgeText}>
@@ -191,7 +221,9 @@ export default function AslabDashboard() {
           {error ? (
             <ErrorState pesan={error} onCoba={muatUlang} />
           ) : loading ? (
-            <LoadingState teks="Memuat ringkasan dan status kegiatan laboratorium..." />
+            <LoadingState
+              teks="Memuat ringkasan dan status kegiatan laboratorium..."
+            />
           ) : (
             <EmptyState
               ikon="lab"
@@ -203,22 +235,42 @@ export default function AslabDashboard() {
       }
       ListFooterComponent={
         <View style={styles.footerBlock}>
-          <Text style={styles.sectionTitle}>Administrasi Laboratorium</Text>
+          <Text style={styles.sectionTitle}>
+            Administrasi Laboratorium
+          </Text>
+
           <View style={styles.menuCard}>
+            <MenuRow
+              ikon="jadwal"
+              judul="Jadwal & Lokasi Praktikum"
+              sub="Pantau sesi berlangsung, akan datang, ruang lab, & waktu WIB"
+              onPress={() => router.push('/aslab/jadwal' as never)}
+            />
+
+            <View style={styles.divider} />
+
             <MenuRow
               ikon="lokasi"
               judul="Lokasi & Geofence Lab"
               sub="Atur koordinat peta, radius meter, & grace period"
-              onPress={() => router.push('/aslab/(tabs)/kelola?tab=lab')}
+              onPress={() =>
+                router.push('/aslab/(tabs)/kelola?tab=lab')
+              }
             />
+
             <View style={styles.divider} />
+
             <MenuRow
               ikon="grup"
               judul="Anggota & Impor CSV"
               sub="Distribusi kelas IF-, data praktikan, dan asprak"
-              onPress={() => router.push('/aslab/(tabs)/kelola?tab=distribusi')}
+              onPress={() =>
+                router.push('/aslab/(tabs)/kelola?tab=distribusi')
+              }
             />
+
             <View style={styles.divider} />
+
             <MenuRow
               ikon="peta"
               judul="Peta Geofence Kampus"
@@ -259,10 +311,12 @@ function MenuRow({
       <View style={styles.menuIconWrap}>
         <Ikon nama={ikon} size={18} color={PRAKTO.primary} />
       </View>
+
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.menuTitle}>{judul}</Text>
         <Text style={styles.menuSub}>{sub}</Text>
       </View>
+
       <Ikon nama="panah" size={17} color={PRAKTO.muted} />
     </Pressable>
   );
