@@ -1,7 +1,15 @@
-import type { RiwayatPembayaran } from '../../../constants/types';
+import type {
+  Laboratorium,
+  RiwayatPembayaran,
+  Sesi,
+  TagihanDenda,
+} from '../../../constants/types';
 import type {
   FinancialFilterParams,
   FinancialPeriodFilter,
+  FineRecordDetailItem,
+  FineRecordsFilterParams,
+  FineStatusCounts,
   MonthlyFinancialGroup,
   VerifiedFinancialSummary,
   VerifiedFineItem,
@@ -118,7 +126,6 @@ export function parseWaktuVerifikasiMs(kandidat: (string | undefined)[]): number
     const teks = String(mentah ?? '').trim();
     if (!teks) continue;
 
-    // Jika tidak memiliki penanda zona waktu ('Z' atau offset +/-HH:MM), tafsirkan sebagai waktu dinding WIB dari Midtrans.
     const punyaZona = /Z$|[+-]\d{2}:?\d{2}$/i.test(teks);
     if (!punyaZona) {
       const cocok = polaMidtransWib.exec(teks);
@@ -159,18 +166,35 @@ export function formatJamWibDariMs(epochMs: number): string {
   return `${jam}.${menit} WIB`;
 }
 
+function formatJamSajaWib(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return '--.--';
+  const wib = keKalenderWib(ms);
+  const jam = String(wib.getUTCHours()).padStart(2, '0');
+  const menit = String(wib.getUTCMinutes()).padStart(2, '0');
+  return `${jam}.${menit}`;
+}
+
 /**
  * Penjaga bisnis utama FR-10:
  * HANYA menerima transaksi yang berstatus `LUNAS` dengan nominal valid (> 0)
  * dan bukan transaksi fraud challenge yang masih ditahan.
  */
-export function apakahPembayaranTerverifikasi(item: RiwayatPembayaran): boolean {
+export function apakahPembayaranTerverifikasi(
+  item: Pick<RiwayatPembayaran, 'status' | 'nominal' | 'midtransStatus'>
+): boolean {
   if (item.status !== 'LUNAS') return false;
   if (typeof item.nominal !== 'number' || !Number.isFinite(item.nominal) || item.nominal <= 0) {
     return false;
   }
   const txMidtrans = String(item.midtransStatus ?? '').trim().toLowerCase();
-  if (txMidtrans === 'challenge' || txMidtrans === 'pending' || txMidtrans === 'deny' || txMidtrans === 'cancel' || txMidtrans === 'expire') {
+  if (
+    txMidtrans === 'challenge' ||
+    txMidtrans === 'pending' ||
+    txMidtrans === 'deny' ||
+    txMidtrans === 'cancel' ||
+    txMidtrans === 'expire'
+  ) {
     return false;
   }
   return true;
@@ -241,7 +265,6 @@ export function olahDataKeuanganTerverifikasi(
   const filterMetode = (opsiFilter?.metode ?? 'semua').trim().toLowerCase();
   const kataKunci = (opsiFilter?.kataKunci ?? '').trim().toLowerCase();
 
-  // 1. Saring ketat hanya pembayaran terverifikasi (`LUNAS`) & deduplikasi per `tagihanId` agar satu denda tidak pernah terhitung ganda.
   const perTagihan = new Map<string, VerifiedFineItem>();
 
   for (const dok of daftarMentah) {
@@ -291,7 +314,6 @@ export function olahDataKeuanganTerverifikasi(
     return b.orderIdMidtrans.localeCompare(a.orderIdMidtrans);
   });
 
-  // 2. Hitung metrik global sepanjang waktu, hari ini, minggu ini, dan bulan ini dalam WIB.
   const batasHari = hitungBatasPeriodeKeuanganWib('hari', acuanSekarang);
   const batasMinggu = hitungBatasPeriodeKeuanganWib('minggu', acuanSekarang);
   const batasBulan = hitungBatasPeriodeKeuanganWib('bulan', acuanSekarang);
@@ -326,7 +348,6 @@ export function olahDataKeuanganTerverifikasi(
     }
   }
 
-  // 3. Terapkan filter periode, metode pembayaran, dan kata kunci pencarian.
   const batasAktif =
     periode === 'semua'
       ? null
@@ -366,7 +387,6 @@ export function olahDataKeuanganTerverifikasi(
     return true;
   });
 
-  // 4. Hitung ringkasan untuk daftar terfilter dan pengelompokan bulanan WIB.
   let totalNominalTerfilter = 0;
   const petaBulanan = new Map<string, MonthlyFinancialGroup>();
 
@@ -420,5 +440,268 @@ export function olahDataKeuanganTerverifikasi(
     grupBulanan,
     opsiMetodeTersedia: Array.from(himpunanMetode).sort(),
     labelPeriodeAktif: batasAktif ? batasAktif.labelPeriode : 'Seluruh Periode Terverifikasi',
+  };
+}
+
+function cocokkanLabDariSesi(
+  sesi: Sesi | undefined,
+  petaLabId: Map<string, Laboratorium>,
+  daftarLab: Laboratorium[]
+): Laboratorium | undefined {
+  if (!sesi) return undefined;
+  if (sesi.laboratoriumId) {
+    const byId = petaLabId.get(sesi.laboratoriumId);
+    if (byId) return byId;
+  }
+  const ruangNorm = sesi.ruang.trim().toLowerCase();
+  if (!ruangNorm) return undefined;
+  return daftarLab.find(
+    (l) =>
+      l.id.trim().toLowerCase() === ruangNorm ||
+      l.kode.trim().toLowerCase() === ruangNorm ||
+      l.nama.trim().toLowerCase() === ruangNorm
+  );
+}
+
+export interface OlahCatatanDendaInput {
+  daftarDenda: TagihanDenda[];
+  daftarPembayaranLunas: RiwayatPembayaran[];
+  daftarSesi: Sesi[];
+  daftarLab: Laboratorium[];
+  opsiFilter?: FineRecordsFilterParams;
+  acuanSekarang?: Date;
+}
+
+/**
+ * Fungsi murni untuk menyusun:
+ * 1. Ringkasan keuangan yang HANYA menghitung pembayaran berstatus terverifikasi (`LUNAS`) sesuai aturan FR-10.
+ * 2. Daftar lengkap catatan denda lintas status beserta siapa yang terkena denda, pada sesi/waktu kapan,
+ *    dan pada laboratorium mana (untuk tab Kelola -> Denda).
+ */
+export function olahCatatanDendaLengkap({
+  daftarDenda,
+  daftarPembayaranLunas,
+  daftarSesi,
+  daftarLab,
+  opsiFilter,
+  acuanSekarang = new Date(),
+}: OlahCatatanDendaInput): {
+  daftarCatatan: FineRecordDetailItem[];
+  ringkasanKeuanganLunas: VerifiedFinancialSummary;
+  grupBulananLunas: MonthlyFinancialGroup[];
+  jumlahPerStatus: FineStatusCounts;
+  labelPeriodeAktif: string;
+} {
+  const filterStatus = opsiFilter?.status ?? 'semua';
+  const filterLabId = (opsiFilter?.laboratoriumId ?? 'semua').trim();
+  const periode = opsiFilter?.periode ?? 'semua';
+  const kataKunci = (opsiFilter?.kataKunci ?? '').trim().toLowerCase();
+
+  // Ringkasan uang masuk dihitung MURNI dari pembayaran terverifikasi (`LUNAS`) sesuai FR-10.
+  const hasilVerifikasi = olahDataKeuanganTerverifikasi(
+    daftarPembayaranLunas,
+    { periode, kataKunci },
+    acuanSekarang
+  );
+
+  // Indeks transaksi lunas per tagihanId untuk melengkapi kanal & waktu bayar pada catatan denda.
+  const petaLunasPerTagihan = new Map<string, VerifiedFineItem>();
+  for (const lunas of hasilVerifikasi.riwayatTerfilter) {
+    petaLunasPerTagihan.set(lunas.tagihanId, lunas);
+  }
+  // Juga indeks tanpa filter periode/kata kunci supaya kartu catatan tetap punya detail lunas utuh.
+  const semuaVerifikasiUtuh = olahDataKeuanganTerverifikasi(
+    daftarPembayaranLunas,
+    undefined,
+    acuanSekarang
+  );
+  for (const lunas of semuaVerifikasiUtuh.riwayatTerfilter) {
+    if (!petaLunasPerTagihan.has(lunas.tagihanId)) {
+      petaLunasPerTagihan.set(lunas.tagihanId, lunas);
+    }
+  }
+
+  const petaSesi = new Map<string, Sesi>();
+  for (const s of daftarSesi) {
+    petaSesi.set(s.id, s);
+  }
+
+  const petaLabId = new Map<string, Laboratorium>();
+  for (const l of daftarLab) {
+    petaLabId.set(l.id, l);
+  }
+
+  const batasPeriode =
+    periode === 'semua' ? null : hitungBatasPeriodeKeuanganWib(periode, acuanSekarang);
+
+  const jumlahPerStatus: FineStatusCounts = {
+    semua: 0,
+    LUNAS: 0,
+    BELUM_DIBAYAR: 0,
+    PENDING: 0,
+    DIBEBASKAN: 0,
+    FAILED: 0,
+  };
+
+  const semuaCatatan: FineRecordDetailItem[] = [];
+
+  for (const denda of daftarDenda) {
+    const sesi = petaSesi.get(denda.sesiId);
+    const lab = cocokkanLabDariSesi(sesi, petaLabId, daftarLab);
+    const infoLunas = petaLunasPerTagihan.get(denda.id);
+
+    const labIdCocok = lab?.id ?? sesi?.laboratoriumId ?? null;
+    const namaLaboratorium =
+      lab?.nama ??
+      (sesi?.ruang?.trim() ? sesi.ruang.trim() : 'Laboratorium belum terpetakan');
+    const detailLokasiLab = lab
+      ? [lab.kode, lab.gedung, lab.lantai ? `Lantai ${lab.lantai}` : null]
+          .filter(Boolean)
+          .join(' • ')
+      : sesi?.ruang?.trim()
+      ? `Ruang tercatat: ${sesi.ruang.trim()}`
+      : 'Data sesi belum memiliki pemetaan ruang';
+
+    const waktuSesiMs = sesi ? Date.parse(sesi.waktuMulai) : NaN;
+    const jadwalSesiWib =
+      sesi && !Number.isNaN(waktuSesiMs)
+        ? `${formatTanggalWibDariMs(waktuSesiMs)} • ${formatJamSajaWib(
+            sesi.waktuMulai
+          )} – ${formatJamSajaWib(sesi.waktuSelesai)} WIB`
+        : denda.tanggalTagihan || '-';
+
+    const waktuDibuatMs = parseWaktuVerifikasiMs([denda.createdAtIso]);
+    const waktuBayarMs =
+      infoLunas?.waktuVerifikasiMs ||
+      parseWaktuVerifikasiMs([denda.dibayarPada, denda.updatedAtIso]);
+    const waktuAcuanMs =
+      denda.status === 'LUNAS' && waktuBayarMs > 0
+        ? waktuBayarMs
+        : waktuDibuatMs > 0
+        ? waktuDibuatMs
+        : !Number.isNaN(waktuSesiMs)
+        ? waktuSesiMs
+        : 0;
+
+    // Terapkan filter lab, periode, dan kata kunci lebih dulu sebelum menghitung badge status
+    // sehingga angka pada setiap chip status mencerminkan filter lab/periode/pencarian aktif.
+    if (filterLabId && filterLabId !== 'semua' && labIdCocok !== filterLabId) {
+      continue;
+    }
+
+    if (batasPeriode) {
+      if (
+        waktuAcuanMs < batasPeriode.mulaiMs ||
+        waktuAcuanMs > batasPeriode.selesaiMs
+      ) {
+        continue;
+      }
+    }
+
+    const metodeLabel =
+      denda.status === 'LUNAS'
+        ? infoLunas?.metodePembayaranLabel ??
+          (denda.metodePembayaran ? formatMetodePembayaran(denda.metodePembayaran) : 'Midtrans Terverifikasi')
+        : denda.metodePembayaran
+        ? formatMetodePembayaran(denda.metodePembayaran)
+        : null;
+
+    const orderId = infoLunas?.orderIdMidtrans ?? denda.orderIdMidtrans ?? null;
+    const nimTampil = denda.nimPraktikan?.trim() || '-';
+
+    if (kataKunci) {
+      const gabungan = [
+        denda.namaPraktikan,
+        nimTampil,
+        denda.namaSesi,
+        denda.kelas,
+        namaLaboratorium,
+        detailLokasiLab,
+        orderId ?? '',
+        metodeLabel ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!gabungan.includes(kataKunci)) continue;
+    }
+
+    jumlahPerStatus.semua += 1;
+    jumlahPerStatus[denda.status] += 1;
+
+    if (filterStatus !== 'semua' && denda.status !== filterStatus) {
+      continue;
+    }
+
+    const waktuTercatatWib =
+      waktuDibuatMs > 0
+        ? `${formatTanggalWibDariMs(waktuDibuatMs)} • ${formatJamWibDariMs(waktuDibuatMs)}`
+        : denda.tanggalTagihan || '-';
+
+    const waktuBayarWib =
+      denda.status === 'LUNAS' && waktuBayarMs > 0
+        ? `${formatTanggalWibDariMs(waktuBayarMs)} • ${formatJamWibDariMs(waktuBayarMs)}`
+        : null;
+
+    semuaCatatan.push({
+      id: denda.id,
+      praktikanId: denda.praktikanId,
+      namaPraktikan: denda.namaPraktikan || 'Praktikan',
+      nimPraktikan: nimTampil,
+      sesiId: denda.sesiId,
+      namaSesi: denda.namaSesi || sesi?.nama || 'Sesi Praktikum',
+      kelas: denda.kelas || sesi?.kelas || '-',
+      laboratoriumId: labIdCocok,
+      namaLaboratorium,
+      detailLokasiLab,
+      jadwalSesiWib,
+      waktuTercatatWib,
+      waktuAcuanMs,
+      menitKeterlambatan: denda.menitKeterlambatan || 0,
+      alasanDenda: denda.alasan || `Terlambat ${denda.menitKeterlambatan || 0} menit`,
+      alasanPembebasan: denda.alasanPembebasan ?? null,
+      nominal: Math.round(Number(denda.nominal || 0)),
+      status: denda.status,
+      apakahTerverifikasiLunas:
+        denda.status === 'LUNAS' &&
+        apakahPembayaranTerverifikasi({
+          status: denda.status,
+          nominal: denda.nominal,
+          midtransStatus: denda.midtransStatus,
+        }),
+      metodePembayaranLabel: metodeLabel,
+      orderIdMidtrans: orderId,
+      waktuBayarWib,
+    });
+  }
+
+  semuaCatatan.sort((a, b) => {
+    if (b.waktuAcuanMs !== a.waktuAcuanMs) {
+      return b.waktuAcuanMs - a.waktuAcuanMs;
+    }
+    return a.namaPraktikan.localeCompare(b.namaPraktikan, 'id');
+  });
+
+  // Bila filter laboratorium dipilih, sesuaikan total terfilter lunas pada lab tersebut (tetap MURNI hanya yang LUNAS!).
+  const ringkasanFinal: VerifiedFinancialSummary =
+    filterLabId && filterLabId !== 'semua'
+      ? (() => {
+          const lunasDiLab = semuaCatatan.filter((c) => c.apakahTerverifikasiLunas);
+          const totalLab = lunasDiLab.reduce((acc, c) => acc + c.nominal, 0);
+          const jmlLab = lunasDiLab.length;
+          return {
+            ...hasilVerifikasi.ringkasan,
+            totalNominalTerfilter: totalLab,
+            jumlahTransaksiTerfilter: jmlLab,
+            rataRataNominalTerfilter: jmlLab > 0 ? Math.round(totalLab / jmlLab) : 0,
+          };
+        })()
+      : hasilVerifikasi.ringkasan;
+
+  return {
+    daftarCatatan: semuaCatatan,
+    ringkasanKeuanganLunas: ringkasanFinal,
+    grupBulananLunas: hasilVerifikasi.grupBulanan,
+    jumlahPerStatus,
+    labelPeriodeAktif: hasilVerifikasi.labelPeriodeAktif,
   };
 }
