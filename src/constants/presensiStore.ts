@@ -18,6 +18,8 @@ import {
 } from './dendaStore';
 import { hitungJarakMeter } from './laboratorium';
 import type { Pengguna, Sesi, TagihanDenda } from './types';
+import { tampilkanNotifikasiLokal } from '../services/notificationService';
+import { kirimNotifTagihanBaru } from '../services/paymentService';
 
 export interface InfoLokasiPresensi {
   latitude: number;
@@ -157,6 +159,7 @@ export async function submitPresensi(params: {
     const dendaId = buatIdTagihanDenda(sesi.id, uid);
     let hasil!: CatatanPresensi;
     let tagihanBaru: TagihanDenda | undefined;
+    let tagihanBaruDibuat = false;
 
     await runTransaction(firestoreDb, async (tx) => {
       const sesiRef = doc(firestoreDb, COLLECTIONS.SESI, sesi.id);
@@ -258,6 +261,7 @@ export async function submitPresensi(params: {
             now,
           });
           tx.set(dendaRef, { ...tagihanBaru, createdAt: serverTimestamp() });
+          tagihanBaruDibuat = true;
         } else {
           tagihanBaru = { ...(dendaSnap.data() as TagihanDenda), id: dendaSnap.id };
         }
@@ -290,6 +294,14 @@ export async function submitPresensi(params: {
     emitPresensi();
     if (tagihanBaru) {
       upsertTagihanLokal(tagihanBaru);
+      if (tagihanBaruDibuat) {
+        void tampilkanNotifikasiLokal({
+          title: 'Tagihan denda baru dibuat',
+          body: `Terlambat ${tagihanBaru.menitKeterlambatan} menit pada ${tagihanBaru.namaSesi}. Tagihan Rp ${tagihanBaru.nominal.toLocaleString('id-ID')} siap dibayar.`,
+          data: { tipe: 'tagihan_baru', tagihanId: tagihanBaru.id },
+        });
+        void kirimNotifTagihanBaru(tagihanBaru.id);
+      }
     }
     return { ok: true, data: hasil, tagihanDenda: tagihanBaru };
   } catch (err: unknown) {

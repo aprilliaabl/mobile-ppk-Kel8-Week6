@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -47,6 +48,7 @@ function badgeTagihan(status: StatusTagihanDenda) {
 
 /** FR-09, FR-14, FR-15, FR-16: Rekap Kehadiran, Izin, dan Denda Praktikan bertema Prakto. */
 export default function RiwayatPraktikan() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const praktikan = useCurrentUser('praktikan');
   const sesiList = useSesiPraktikan(praktikan);
@@ -246,16 +248,25 @@ export default function RiwayatPraktikan() {
           })}
         </ScrollView>
 
-        {/* Tagihan Denda (SRS 5) */}
+        {/* Tagihan Denda (SRS 5 & SRS 6) */}
         {tampilDenda && (
           <View style={styles.sectionBlock}>
             <View style={styles.sectionHead}>
-              <Text style={styles.sectionTitle}>Tagihan Denda Keterlambatan</Text>
-              {totalDendaBelumDibayar > 0 && (
-                <Text style={styles.sectionAmount}>
-                  Rp {totalDendaBelumDibayar.toLocaleString('id-ID')}
-                </Text>
-              )}
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sectionTitle}>Tagihan Denda Keterlambatan</Text>
+                {totalDendaBelumDibayar > 0 && (
+                  <Text style={styles.sectionAmount}>
+                    Total belum dibayar: Rp {totalDendaBelumDibayar.toLocaleString('id-ID')}
+                  </Text>
+                )}
+              </View>
+              <Pressable
+                onPress={() => router.push('/praktikan/pembayaran' as never)}
+                accessibilityRole="button"
+                style={styles.riwayatBayarLink}
+              >
+                <Text style={styles.riwayatBayarText}>Riwayat Bayar →</Text>
+              </Pressable>
             </View>
             {tagihanFiltered.length === 0 ? (
               <View style={styles.emptyCard}>
@@ -267,6 +278,17 @@ export default function RiwayatPraktikan() {
             ) : (
               tagihanFiltered.map((tagihan) => {
                 const b = badgeTagihan(tagihan.status);
+                const bisaBayar =
+                  tagihan.status === 'BELUM_DIBAYAR' ||
+                  tagihan.status === 'PENDING' ||
+                  tagihan.status === 'FAILED';
+                const labelBayar =
+                  tagihan.status === 'PENDING'
+                    ? 'Lanjutkan / Cek Status'
+                    : tagihan.status === 'FAILED'
+                    ? 'Bayar Ulang'
+                    : 'Bayar Sekarang';
+
                 return (
                   <View
                     key={tagihan.id}
@@ -302,8 +324,18 @@ export default function RiwayatPraktikan() {
                     )}
                     {tagihan.status === 'LUNAS' && (
                       <Text style={styles.noteLunas}>
-                        Lunas (status kehadiran tetap tercatat terlambat)
+                        Lunas{tagihan.metodePembayaran ? ` via ${tagihan.metodePembayaran.toUpperCase()}` : ''} (status kehadiran tetap tercatat terlambat)
                       </Text>
+                    )}
+                    {bisaBayar && (
+                      <Pressable
+                        onPress={() => router.push(`/praktikan/bayar/${tagihan.id}` as never)}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [styles.payBtn, pressed && { opacity: 0.9 }]}
+                      >
+                        <Text style={styles.payBtnText}>{labelBayar}</Text>
+                        <Ikon nama="panahKanan" size={14} color="#FFFFFF" />
+                      </Pressable>
                     )}
                   </View>
                 );
@@ -484,7 +516,25 @@ const styles = StyleSheet.create({
   sectionBlock: { gap: 10, marginTop: 2 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionTitle: { fontSize: 17, fontWeight: '800', color: PRAKTO.text },
-  sectionAmount: { fontSize: 13.5, fontWeight: '800', color: PRAKTO.red, fontFamily: PRAKTO.mono },
+  sectionAmount: { fontSize: 12.5, fontWeight: '800', color: PRAKTO.red, fontFamily: PRAKTO.mono, marginTop: 2 },
+  riwayatBayarLink: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: PRAKTO.emeraldSoft,
+  },
+  riwayatBayarText: { fontSize: 12, fontWeight: '800', color: PRAKTO.primary },
+  payBtn: {
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: PRAKTO.primary,
+    borderRadius: 12,
+    paddingVertical: 11,
+  },
+  payBtnText: { fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' },
   card: {
     backgroundColor: PRAKTO.card,
     borderRadius: 20,

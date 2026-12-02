@@ -72,6 +72,29 @@ async function showLocalNotification(message: RemoteMessage) {
 }
 
 /**
+ * Menampilkan notifikasi lokal untuk event SRS 6 (tagihan denda baru & status pembayaran).
+ */
+export async function tampilkanNotifikasiLokal(params: {
+  title: string;
+  body: string;
+  data?: Record<string, string>;
+}): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: params.title,
+        body: params.body,
+        data: params.data ?? {},
+      },
+      trigger: null,
+    });
+  } catch (err) {
+    console.warn('[Notifikasi] Gagal menampilkan notifikasi lokal:', err);
+  }
+}
+
+/**
  * Meminta izin notifikasi sesuai platform.
  */
 async function requestNotificationPermission(): Promise<boolean> {

@@ -30,6 +30,8 @@ export default function PraktikanLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: PRAKTO.bg } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="sesi/[id]" />
+        <Stack.Screen name="pembayaran" />
+        <Stack.Screen name="bayar/[tagihanId]" />
       </Stack>
       <ToastStatusSesi kelasList={praktikan.kelasList ?? []} />
     </View>
