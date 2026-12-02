@@ -15,6 +15,14 @@
         { "fieldPath": "laboratoriumId", "order": "ASCENDING" },
         { "fieldPath": "waktuMulai", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "riwayatPembayaran",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "updatedAtIso", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

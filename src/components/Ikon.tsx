@@ -39,6 +39,7 @@ const MAP = {
   expandKalender: { ios: 'line.3.horizontal.decrease', android: 'filter_list' },
   plus: { ios: 'plus', android: 'add' },
   sliders: { ios: 'slider.horizontal.3', android: 'tune' },
+  pembayaran: { ios: 'creditcard.fill', android: 'payments' },
 } as const;
 
 export type NamaIkon = keyof typeof MAP;
