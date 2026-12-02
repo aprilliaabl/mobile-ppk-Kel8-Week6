@@ -13,6 +13,8 @@ export function useCurrentUser(role: Role): Pengguna {
     if (role === 'praktikan') {
       if (currentUser?.kelas) kelasSet.add(currentUser.kelas);
       keanggotaan.filter((a) => a.role === 'praktikan' && a.kelas).forEach((a) => kelasSet.add(a.kelas));
+    } else if (role === 'asprak') {
+      keanggotaan.filter((a) => a.role === 'asprak' && a.kelas).forEach((a) => kelasSet.add(a.kelas));
     }
     const kelasList = Array.from(kelasSet);
     return {

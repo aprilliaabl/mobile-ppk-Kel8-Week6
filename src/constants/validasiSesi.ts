@@ -33,7 +33,8 @@ export function validasiSesi(v: FormSesiValues): ErrorSesi {
   const e: ErrorSesi = {};
   if (v.nama.trim().length < 3) e.nama = 'Nama praktikum minimal 3 karakter.';
   if (!v.kelas.trim()) e.kelas = 'Kelas wajib diisi, contoh: IF-2B.';
-  if (!v.ruang.trim()) e.ruang = 'Ruang wajib diisi.';
+  if (!v.laboratoriumId?.trim()) e.ruang = 'Pilih laboratorium acuan lokasi presensi terlebih dahulu.';
+  else if (!v.ruang.trim()) e.ruang = 'Ruang wajib diisi.';
 
   if (!gabungWaktu(v.tanggal, '00:00')) e.tanggal = 'Gunakan tanggal yang valid dengan format YYYY-MM-DD, contoh: 2026-11-20.';
 

@@ -40,6 +40,25 @@ service cloud.firestore {
       return isActiveUser() && ('praktikan' in daftarRole(profilSaya()));
     }
 
+    function keanggotaanLabSaya(labId) {
+      return get(/databases/$(database)/documents/laboratoriumAnggota/$(labId + '_' + request.auth.uid)).data;
+    }
+
+    // FR-11: Asprak hanya berwenang atas laboratorium tempat ia terdaftar sebagai 'asprak'.
+    // Bila field `kelas` pada keanggotaan kosong (''), cakupan meliputi seluruh kelas di lab tersebut;
+    // bila `kelas` terisi spesifik (mis. 'IF-A'), cakupan dibatasi hanya pada kelas tersebut.
+    function isAsprakLabDanKelas(labId, kelasTarget) {
+      return isAsprak()
+        && labId is string
+        && labId.size() > 0
+        && exists(/databases/$(database)/documents/laboratoriumAnggota/$(labId + '_' + request.auth.uid))
+        && keanggotaanLabSaya(labId).role == 'asprak'
+        && (
+          keanggotaanLabSaya(labId).get('kelas', '') == ''
+          || keanggotaanLabSaya(labId).kelas == kelasTarget
+        );
+    }
+
     // Jarak (meter) antara dua titik. Pendekatan ekuirektangular dengan cos dari deret Taylor,
     // cukup akurat untuk jarak di bawah beberapa kilometer. Rules tidak punya fungsi trigonometri.
     function jarakMeter(lat1, lng1, lat2, lng2) {
@@ -189,7 +208,8 @@ service cloud.firestore {
     // ------------------------------------------------------------------
     match /laboratoriumAnggota/{anggotaId} {
       allow read: if isAslab()
-        || (isActiveUser() && resource.data.userId == request.auth.uid);
+        || (isActiveUser() && resource.data.userId == request.auth.uid)
+        || isAsprakLabDanKelas(resource.data.laboratoriumId, resource.data.kelas);
 
       allow create, update: if isAslab()
         && request.resource.data.userId is string
@@ -204,18 +224,32 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // FR-04, FR-05, FR-06, FR-09 (Sprint 2): sesi praktikum
+    // FR-04, FR-05, FR-06, FR-09 (Sprint 2) & FR-11 (SRS 4): sesi praktikum
     // ------------------------------------------------------------------
     match /sesi/{sesiId} {
-      allow read: if isActiveUser();
+      allow read: if isAslab()
+        || isPraktikan()
+        || isAsprakLabDanKelas(resource.data.laboratoriumId, resource.data.kelas);
 
-      allow create, update: if isAsprak()
+      allow create: if isAsprakLabDanKelas(request.resource.data.laboratoriumId, request.resource.data.kelas)
         && request.resource.data.nama is string
-        && request.resource.data.nama.size() > 0
+        && request.resource.data.nama.size() >= 3
         && request.resource.data.kelas is string
+        && request.resource.data.kelas.size() > 0
+        && request.resource.data.ruang is string
+        && request.resource.data.ruang.size() > 0
+        && request.resource.data.status == 'belum_dibuka';
+
+      allow update: if isAsprakLabDanKelas(resource.data.laboratoriumId, resource.data.kelas)
+        && isAsprakLabDanKelas(request.resource.data.laboratoriumId, request.resource.data.kelas)
+        && request.resource.data.nama is string
+        && request.resource.data.nama.size() >= 3
+        && request.resource.data.kelas is string
+        && request.resource.data.kelas.size() > 0
         && request.resource.data.status in ['belum_dibuka', 'dibuka', 'ditutup'];
 
-      allow delete: if isAsprak();
+      allow delete: if isAslab()
+        || isAsprakLabDanKelas(resource.data.laboratoriumId, resource.data.kelas);
     }
 
     // ------------------------------------------------------------------
