@@ -12,14 +12,16 @@ import { StatusBadge } from '../../../components/StatusBadge';
 import { useTagihanSesi } from '../../../constants/dendaStore';
 import { formatJamRentang, formatTanggal, formatTanggalPanjang } from '../../../constants/format';
 import { useDaftarIzinAsprak } from '../../../constants/izinStore';
-import { useRekapSesi, useSesi } from '../../../constants/sesiStore';
+import { useRekapSesi } from '../../../constants/sesiStore';
+import { ErrorState, LoadingState } from '../../../components/StateView';
+import { useSessionDetail } from '../../../features/practical-session/hooks/useSessionDetail';
 
 /** Halaman Kontrol Sesi Asprak: ringkasan sesi, buka/tutup presensi, rekap kehadiran, dan review izin. */
 export default function AsprakDetailSesi() {
   const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const sesi = useSesi(id ?? '');
+  const { sesi, loading: sesiLoading, error: sesiError, muatUlang } = useSessionDetail(id);
   const rekap = useRekapSesi(id ?? '', 'asprak');
   const daftarIzin = useDaftarIzinAsprak(id, 'asprak');
   const tagihanList = useTagihanSesi(id ?? '', !!id);
@@ -46,6 +48,25 @@ export default function AsprakDetailSesi() {
       (r) => r.nama.toLowerCase().includes(q) || r.nim.toLowerCase().includes(q),
     );
   }, [cari, rekap]);
+
+  if (sesiLoading) {
+    return (
+      <View style={[styles.kosongWrap, { paddingTop: insets.top + 20 }]}>
+        <LoadingState teks="Memuat detail sesi..." />
+      </View>
+    );
+  }
+
+  if (sesiError) {
+    return (
+      <View style={[styles.kosongWrap, { paddingTop: insets.top + 20 }]}>
+        <ErrorState pesan={sesiError} onCoba={muatUlang} />
+        <Pressable onPress={() => router.back()} style={styles.backFallbackBtn}>
+          <Text style={styles.backFallbackText}>Kembali</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   if (!sesi) {
     return (

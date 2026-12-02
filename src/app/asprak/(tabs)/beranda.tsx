@@ -1,289 +1,311 @@
-import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PRAKTO } from '../../../components/AuthShell';
+import { EmptyState } from '../../../components/EmptyState';
+import { FilterTabs, type FilterTabOption } from '../../../components/FilterTabs';
 import { FormSesi } from '../../../components/FormSesi';
 import { Ikon } from '../../../components/Ikon';
-import { formatJamRentang } from '../../../constants/format';
-import { tambahSesi, useSesiList } from '../../../constants/sesiStore';
-import { Sesi } from '../../../constants/types';
+import { SessionCard } from '../../../components/SessionCard';
+import { ErrorState, LoadingState } from '../../../components/StateView';
+import type { DataSesi, Sesi } from '../../../constants/types';
+import { useAsprakClasses } from '../../../features/practical-session/hooks/useAsprakClasses';
+import {
+  dapatkanGridBulanWib,
+  dapatkanMingguWib,
+  ekstrakKomponenTanggalWib,
+  formatRentangMingguWib,
+  keKunciTanggalWib,
+  LABEL_HARI_SENIN_AWAL,
+  NAMA_BULAN_WIB,
+  tambahHariWib,
+} from '../../../features/practical-session/utils/asprakResponsibilityUtils';
 
-const BULAN_NAMA = [
-  'Januari',
-  'Februari',
-  'Maret',
-  'April',
-  'Mei',
-  'Juni',
-  'Juli',
-  'Agustus',
-  'September',
-  'Oktober',
-  'November',
-  'Desember',
-];
-const BULAN_SINGKAT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const HARI_LABEL = ['SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB', 'MIN'];
+type FilterStatus = 'semua' | Sesi['status'];
 
-function toDateKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function sesiDateKey(s: Sesi): string {
-  const d = new Date(s.waktuMulai);
-  if (Number.isNaN(d.getTime())) return '';
-  return toDateKey(d);
-}
-
-function getWeekDays(anchor: Date): Date[] {
-  const day = anchor.getDay();
-  const diffToMon = (day + 6) % 7;
-  const mon = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - diffToMon);
-  return Array.from({ length: 7 }, (_, i) => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i));
-}
-
-function getMonthGrid(year: number, month: number): Date[] {
-  const first = new Date(year, month, 1);
-  const startOffset = (first.getDay() + 6) % 7;
-  const gridStart = new Date(year, month, 1 - startOffset);
-  return Array.from({ length: 42 }, (_, i) => new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i));
-}
-
-function pillStatus(status: Sesi['status']) {
-  if (status === 'dibuka') {
-    return { label: 'DIBUKA', bg: PRAKTO.emeraldSoft, fg: PRAKTO.primary, border: PRAKTO.greenBorder };
-  }
-  if (status === 'ditutup') {
-    return { label: 'SELESAI', bg: PRAKTO.track, fg: PRAKTO.sub, border: PRAKTO.border };
-  }
-  return { label: 'MENDATANG', bg: PRAKTO.greenSoft, fg: PRAKTO.green, border: PRAKTO.greenBorder };
-}
-
-/** Jadwal Praktikum Asprak: strip mingguan, modal kalender penuh, filter semua sesi, & modal tambah sesi. */
+/** Jadwal Praktikum Asprak: hanya kelas & sesi tanggung jawabnya, kalender WIB, dan tambah sesi (FR-11). */
 export default function AsprakBeranda() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const sesi = useSesiList();
+  const {
+    daftarSesi,
+    daftarKelas,
+    daftarLabTanggungJawab,
+    daftarLabSemua,
+    defaultPesertaPerKelas,
+    dapatkanOpsiKelasUntukLab,
+    meta,
+    loading,
+    error,
+    belumAdaPenugasan,
+    muatUlang,
+    buatSesiBaru,
+  } = useAsprakClasses();
 
-  const [today] = useState(() => new Date());
+  const [todayKey] = useState(() => keKunciTanggalWib(new Date()));
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [tampilkanSemua, setTampilkanSemua] = useState(true);
+  const [filterKelas, setFilterKelas] = useState<string>('semua');
+  const [filterStatus, setFilterStatus] = useState<FilterStatus>('semua');
   const [kalenderVisible, setKalenderVisible] = useState(false);
-  const [modalMonth, setModalMonth] = useState(() => ({
-    year: new Date().getFullYear(),
-    month: new Date().getMonth(),
-  }));
+  const [modalMonth, setModalMonth] = useState(() => {
+    const k = ekstrakKomponenTanggalWib(new Date());
+    return { year: k.year, month: k.month };
+  });
   const [tambahBuka, setTambahBuka] = useState(false);
 
-  const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
-  const selectedKey = toDateKey(selectedDate);
+  const weekDays = useMemo(() => dapatkanMingguWib(selectedDate), [selectedDate]);
+  const selectedKey = keKunciTanggalWib(selectedDate);
+  const selectedKomp = ekstrakKomponenTanggalWib(selectedDate);
+
+  const labNamaMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const lab of daftarLabSemua) map[lab.id] = lab.nama;
+    return map;
+  }, [daftarLabSemua]);
+
+  const opsiKelas: FilterTabOption<string>[] = useMemo(() => {
+    const unik = Array.from(new Set(daftarKelas.map((k) => k.kelas))).sort((a, b) =>
+      a.localeCompare(b, 'id')
+    );
+    return [
+      { value: 'semua', label: 'Semua kelas', badge: daftarSesi.length },
+      ...unik.map((k) => ({
+        value: k,
+        label: k,
+        badge: daftarSesi.filter((s) => s.kelas.trim().toUpperCase() === k).length,
+      })),
+    ];
+  }, [daftarKelas, daftarSesi]);
+
+  const sesiTerfilterKelas = useMemo(
+    () =>
+      filterKelas === 'semua'
+        ? daftarSesi
+        : daftarSesi.filter((s) => s.kelas.trim().toUpperCase() === filterKelas),
+    [daftarSesi, filterKelas]
+  );
 
   const sesiByDate = useMemo(() => {
     const map: Record<string, Sesi[]> = {};
-    for (const item of sesi) {
-      const key = sesiDateKey(item);
+    for (const item of sesiTerfilterKelas) {
+      const key = keKunciTanggalWib(item.waktuMulai);
       if (!key) continue;
-      if (!map[key]) map[key] = [];
-      map[key].push(item);
+      (map[key] ??= []).push(item);
     }
     return map;
-  }, [sesi]);
+  }, [sesiTerfilterKelas]);
+
+  const opsiStatus: FilterTabOption<FilterStatus>[] = useMemo(() => {
+    const base = tampilkanSemua ? sesiTerfilterKelas : sesiByDate[selectedKey] ?? [];
+    const hitung = (st: Sesi['status']) => base.filter((s) => s.status === st).length;
+    return [
+      { value: 'semua', label: 'Semua', badge: base.length },
+      { value: 'dibuka', label: 'Dibuka', badge: hitung('dibuka') },
+      { value: 'belum_dibuka', label: 'Mendatang', badge: hitung('belum_dibuka') },
+      { value: 'ditutup', label: 'Selesai', badge: hitung('ditutup') },
+    ];
+  }, [sesiTerfilterKelas, sesiByDate, selectedKey, tampilkanSemua]);
 
   const daftarTampil = useMemo(() => {
-    const base = tampilkanSemua ? [...sesi] : [...(sesiByDate[selectedKey] ?? [])];
-    return base.sort((a, b) => {
-      const rank = (st: Sesi['status']) => (st === 'dibuka' ? 0 : st === 'belum_dibuka' ? 1 : 2);
-      const diff = rank(a.status) - rank(b.status);
-      if (diff !== 0) return diff;
-      return new Date(a.waktuMulai).getTime() - new Date(b.waktuMulai).getTime();
-    });
-  }, [sesi, sesiByDate, selectedKey, tampilkanSemua]);
+    const base = tampilkanSemua ? sesiTerfilterKelas : sesiByDate[selectedKey] ?? [];
+    return filterStatus === 'semua' ? base : base.filter((s) => s.status === filterStatus);
+  }, [filterStatus, sesiByDate, selectedKey, sesiTerfilterKelas, tampilkanSemua]);
 
   const monthGrid = useMemo(
-    () => getMonthGrid(modalMonth.year, modalMonth.month),
-    [modalMonth.year, modalMonth.month],
+    () => dapatkanGridBulanWib(modalMonth.year, modalMonth.month),
+    [modalMonth.year, modalMonth.month]
   );
-
-  const rentangMinggu = useMemo(() => {
-    const start = weekDays[0];
-    const end = weekDays[6];
-    if (!start || !end) return '';
-    return `${start.getDate()} ${BULAN_SINGKAT[start.getMonth()]} — ${end.getDate()} ${BULAN_SINGKAT[end.getMonth()]} ${end.getFullYear()}`;
-  }, [weekDays]);
 
   const geserMinggu = (delta: number) => {
     setTampilkanSemua(false);
-    setSelectedDate((prev) => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + delta * 7));
+    setSelectedDate((prev) => tambahHariWib(prev, delta * 7));
   };
 
   const geserBulanModal = (delta: number) => {
     setModalMonth((prev) => {
-      const d = new Date(prev.year, prev.month + delta, 1);
-      return { year: d.getFullYear(), month: d.getMonth() };
+      const total = prev.year * 12 + prev.month + delta;
+      return { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 };
     });
   };
 
+  const bukaSesi = useCallback((s: Sesi) => router.push(`/asprak/sesi/${s.id}`), [router]);
+
+  const simpanSesiBaru = useCallback(
+    async (data: DataSesi) => {
+      await buatSesiBaru(data);
+    },
+    [buatSesiBaru]
+  );
+
+  const header = (
+    <View style={styles.inner}>
+      <View style={styles.headerRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.pageTitle}>Jadwal Praktikum</Text>
+          <Text style={styles.pageSub}>Minggu ini • {formatRentangMingguWib(weekDays)} (WIB)</Text>
+        </View>
+        <Pressable
+          onPress={() => {
+            setModalMonth({ year: selectedKomp.year, month: selectedKomp.month });
+            setKalenderVisible(true);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Buka kalender bulanan"
+          style={styles.iconBtn}
+        >
+          <Ikon nama="jadwal" size={18} color={PRAKTO.primary} />
+        </Pressable>
+        <Pressable
+          onPress={() => setTambahBuka(true)}
+          disabled={belumAdaPenugasan || loading}
+          accessibilityRole="button"
+          accessibilityLabel="Tambah sesi praktikum"
+          style={({ pressed }) => [
+            styles.addBtn,
+            (belumAdaPenugasan || loading) && { opacity: 0.4 },
+            pressed && { opacity: 0.9 },
+          ]}
+        >
+          <Ikon nama="plus" size={20} color="#FFFFFF" />
+        </Pressable>
+      </View>
+
+      {meta.dariCache && !loading && (
+        <View style={styles.offlineBanner}>
+          <Text style={styles.offlineText}>
+            Koneksi terputus. Menampilkan jadwal tersimpan; perubahan akan disinkronkan otomatis.
+          </Text>
+        </View>
+      )}
+
+      {opsiKelas.length > 2 && (
+        <FilterTabs
+          variant="pills"
+          options={opsiKelas}
+          value={filterKelas}
+          onChange={setFilterKelas}
+          accessibilityLabel="Filter kelas"
+        />
+      )}
+
+      <View style={styles.stripHeader}>
+        <View style={styles.weekNav}>
+          <Pressable onPress={() => geserMinggu(-1)} hitSlop={8} style={styles.navArrow}>
+            <Ikon nama="kembali" size={15} color={PRAKTO.sub} />
+          </Pressable>
+          <Text style={styles.monthLabel}>
+            {NAMA_BULAN_WIB[selectedKomp.month]} {selectedKomp.year}
+          </Text>
+          <Pressable onPress={() => geserMinggu(1)} hitSlop={8} style={styles.navArrow}>
+            <Ikon nama="panah" size={15} color={PRAKTO.sub} />
+          </Pressable>
+        </View>
+        <Pressable
+          onPress={() => setTampilkanSemua((v) => !v)}
+          accessibilityRole="button"
+          style={[styles.allChip, tampilkanSemua && styles.allChipActive]}
+        >
+          <Text style={[styles.allChipText, tampilkanSemua && styles.allChipTextActive]}>
+            {tampilkanSemua ? `Semua tanggal (${sesiTerfilterKelas.length})` : 'Filter tanggal'}
+          </Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.weekStrip}>
+        {weekDays.map((d) => {
+          const selected = !tampilkanSemua && d.dateKey === selectedKey;
+          const isToday = d.dateKey === todayKey;
+          const items = sesiByDate[d.dateKey] ?? [];
+          const hasOpen = items.some((x) => x.status === 'dibuka');
+          return (
+            <Pressable
+              key={d.dateKey}
+              onPress={() => {
+                setSelectedDate(d.date);
+                setTampilkanSemua(false);
+              }}
+              accessibilityRole="button"
+              style={[
+                styles.dayCell,
+                selected && styles.dayCellSelected,
+                !selected && isToday && styles.dayCellToday,
+              ]}
+            >
+              <Text style={[styles.dayName, selected && { color: '#D1FAE5' }]}>
+                {LABEL_HARI_SENIN_AWAL[d.dayIndexMonZero]}
+              </Text>
+              <Text style={[styles.dayNum, selected && { color: '#FFFFFF' }]}>
+                {String(d.dayOfMonth).padStart(2, '0')}
+              </Text>
+              <View
+                style={[
+                  styles.dayDot,
+                  items.length === 0 && { opacity: 0 },
+                  items.length > 0 && {
+                    backgroundColor: selected ? '#FFFFFF' : hasOpen ? PRAKTO.primary : PRAKTO.amber,
+                  },
+                ]}
+              />
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <FilterTabs
+        options={opsiStatus}
+        value={filterStatus}
+        onChange={setFilterStatus}
+        accessibilityLabel="Filter status sesi"
+      />
+    </View>
+  );
+
+  const kosong = error ? (
+    <ErrorState pesan={error} onCoba={muatUlang} />
+  ) : loading ? (
+    <LoadingState teks="Memuat jadwal praktikum..." />
+  ) : belumAdaPenugasan ? (
+    <EmptyState
+      ikon="kunci"
+      judul="Belum ada penugasan laboratorium"
+      deskripsi="Kamu belum ditugaskan sebagai Asprak di laboratorium mana pun, sehingga belum ada jadwal yang dapat dikelola."
+    />
+  ) : (
+    <EmptyState
+      ikon="kosong"
+      judul={tampilkanSemua ? 'Belum ada sesi' : 'Tidak ada sesi pada tanggal ini'}
+      deskripsi="Pilih tanggal/filter lain, atau ketuk tombol + untuk menambah sesi baru pada kelas tanggung jawabmu."
+    />
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: PRAKTO.bg }}>
-      <ScrollView
-        style={{ flex: 1 }}
+      <FlatList
+        data={loading || error ? [] : daftarTampil}
+        keyExtractor={(item) => item.id}
         contentContainerStyle={[
           styles.scroll,
           { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 114 },
         ]}
         showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.inner}>
-          {/* Header + tombol tambah sesi */}
-          <View style={styles.headerRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.pageTitle}>Jadwal Praktikum</Text>
-              <Text style={styles.pageSub}>Minggu Ini • {rentangMinggu}</Text>
-            </View>
-            <Pressable
-              onPress={() => {
-                setModalMonth({ year: selectedDate.getFullYear(), month: selectedDate.getMonth() });
-                setKalenderVisible(true);
-              }}
-              accessibilityRole="button"
-              style={styles.iconBtn}
-            >
-              <Ikon nama="jadwal" size={18} color={PRAKTO.primary} />
-            </Pressable>
-            <Pressable
-              onPress={() => setTambahBuka(true)}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.addBtn, pressed && { opacity: 0.9 }]}
-            >
-              <Ikon nama="plus" size={20} color="#FFFFFF" />
-            </Pressable>
+        ListHeaderComponent={header}
+        ListHeaderComponentStyle={{ marginBottom: 12 }}
+        ListEmptyComponent={<View style={styles.inner}>{kosong}</View>}
+        ItemSeparatorComponent={Separator}
+        renderItem={({ item }) => (
+          <View style={styles.inner}>
+            <SessionCard
+              sesi={item}
+              namaLokasi={labNamaMap[item.laboratoriumId ?? '']}
+              tertundaSinkron={meta.tertundaIds.has(item.id)}
+              onPress={bukaSesi}
+            />
           </View>
+        )}
+      />
 
-          {/* Navigasi strip mingguan & toggle semua sesi */}
-          <View style={styles.stripHeader}>
-            <View style={styles.weekNav}>
-              <Pressable onPress={() => geserMinggu(-1)} hitSlop={8} style={styles.navArrow}>
-                <Ikon nama="kembali" size={15} color={PRAKTO.sub} />
-              </Pressable>
-              <Text style={styles.monthLabel}>
-                {BULAN_NAMA[selectedDate.getMonth()]} {selectedDate.getFullYear()}
-              </Text>
-              <Pressable onPress={() => geserMinggu(1)} hitSlop={8} style={styles.navArrow}>
-                <Ikon nama="panah" size={15} color={PRAKTO.sub} />
-              </Pressable>
-            </View>
-
-            <Pressable
-              onPress={() => setTampilkanSemua((v) => !v)}
-              accessibilityRole="button"
-              style={[styles.allChip, tampilkanSemua && styles.allChipActive]}
-            >
-              <Text style={[styles.allChipText, tampilkanSemua && styles.allChipTextActive]}>
-                {tampilkanSemua ? `Semua (${sesi.length})` : 'Filter Tanggal'}
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.weekStrip}>
-            {weekDays.map((d, idx) => {
-              const key = toDateKey(d);
-              const selected = !tampilkanSemua && key === selectedKey;
-              const isToday = key === toDateKey(today);
-              const items = sesiByDate[key] ?? [];
-              const hasOpen = items.some((x) => x.status === 'dibuka');
-              const hasAny = items.length > 0;
-
-              return (
-                <Pressable
-                  key={key}
-                  onPress={() => {
-                    setSelectedDate(d);
-                    setTampilkanSemua(false);
-                  }}
-                  accessibilityRole="button"
-                  style={[
-                    styles.dayCell,
-                    selected && styles.dayCellSelected,
-                    !selected && isToday && styles.dayCellToday,
-                  ]}
-                >
-                  <Text style={[styles.dayName, selected && { color: '#D1FAE5' }]}>
-                    {HARI_LABEL[idx]}
-                  </Text>
-                  <Text style={[styles.dayNum, selected && { color: '#FFFFFF' }]}>
-                    {String(d.getDate()).padStart(2, '0')}
-                  </Text>
-                  <View
-                    style={[
-                      styles.dayDot,
-                      !hasAny && { opacity: 0 },
-                      hasAny && {
-                        backgroundColor: selected
-                          ? '#FFFFFF'
-                          : hasOpen
-                            ? PRAKTO.primary
-                            : PRAKTO.amber,
-                      },
-                    ]}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Daftar kartu sesi */}
-          {daftarTampil.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Ikon nama="kosong" size={26} color={PRAKTO.muted} />
-              <Text style={styles.emptyTitle}>Tidak ada sesi pada tanggal ini</Text>
-              <Text style={styles.emptySub}>
-                Pilih tanggal lain, tampilkan semua sesi, atau ketuk tombol + untuk menambah sesi baru.
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.list}>
-              {daftarTampil.map((item) => {
-                const p = pillStatus(item.status);
-                const isOpen = item.status === 'dibuka';
-                return (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => router.push(`/asprak/sesi/${item.id}`)}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.sesiCard,
-                      isOpen && styles.sesiCardOpen,
-                      pressed && { opacity: 0.85 },
-                    ]}
-                  >
-                    <View style={{ flex: 1, gap: 5 }}>
-                      <View style={styles.cardTopRow}>
-                        <Text style={styles.jamMono}>
-                          {formatJamRentang(item.waktuMulai, item.waktuSelesai)}
-                        </Text>
-                        <View style={[styles.pill, { backgroundColor: p.bg, borderColor: p.border }]}>
-                          <Text style={[styles.pillText, { color: p.fg }]}>{p.label}</Text>
-                        </View>
-                      </View>
-                      <Text style={styles.sesiTitle}>{item.nama}</Text>
-                      <Text style={styles.sesiMeta}>
-                        {item.kelas} • {item.ruang}
-                      </Text>
-                    </View>
-                    <Ikon nama="panah" size={18} color={PRAKTO.muted} />
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-        </View>
-      </ScrollView>
-
-      {/* Modal Kalender Bulanan */}
       <Modal
         visible={kalenderVisible}
         transparent
@@ -293,44 +315,39 @@ export default function AsprakBeranda() {
         <Pressable style={styles.modalBackdrop} onPress={() => setKalenderVisible(false)}>
           <Pressable style={styles.modalCard} onPress={() => {}}>
             <View style={styles.modalTopRow}>
-              <Text style={styles.modalTitle}>Pilih Tanggal</Text>
+              <Text style={styles.modalTitle}>Pilih Tanggal (WIB)</Text>
               <Pressable onPress={() => setKalenderVisible(false)} hitSlop={8}>
                 <Text style={styles.modalClose}>✕</Text>
               </Pressable>
             </View>
-
             <View style={styles.modalMonthNav}>
               <Pressable onPress={() => geserBulanModal(-1)} hitSlop={10} style={styles.navArrow}>
                 <Ikon nama="kembali" size={16} color={PRAKTO.primary} />
               </Pressable>
               <Text style={styles.modalMonthTitle}>
-                {BULAN_NAMA[modalMonth.month]} {modalMonth.year}
+                {NAMA_BULAN_WIB[modalMonth.month]} {modalMonth.year}
               </Text>
               <Pressable onPress={() => geserBulanModal(1)} hitSlop={10} style={styles.navArrow}>
                 <Ikon nama="panah" size={16} color={PRAKTO.primary} />
               </Pressable>
             </View>
-
             <View style={styles.weekdayRow}>
-              {HARI_LABEL.map((h) => (
+              {LABEL_HARI_SENIN_AWAL.map((h) => (
                 <Text key={h} style={styles.weekdayText}>
                   {h}
                 </Text>
               ))}
             </View>
-
             <View style={styles.monthGrid}>
               {monthGrid.map((d) => {
-                const key = toDateKey(d);
-                const inMonth = d.getMonth() === modalMonth.month;
-                const isSelected = key === selectedKey;
-                const count = sesiByDate[key]?.length ?? 0;
-
+                const inMonth = d.month === modalMonth.month;
+                const isSelected = d.dateKey === selectedKey;
+                const count = sesiByDate[d.dateKey]?.length ?? 0;
                 return (
                   <Pressable
-                    key={key}
+                    key={d.dateKey}
                     onPress={() => {
-                      setSelectedDate(d);
+                      setSelectedDate(d.date);
                       setTampilkanSemua(false);
                       setKalenderVisible(false);
                     }}
@@ -343,7 +360,7 @@ export default function AsprakBeranda() {
                         isSelected && { color: '#FFFFFF', fontWeight: '800' },
                       ]}
                     >
-                      {d.getDate()}
+                      {d.dayOfMonth}
                     </Text>
                     <View
                       style={[
@@ -356,13 +373,13 @@ export default function AsprakBeranda() {
                 );
               })}
             </View>
-
             <View style={styles.modalFooter}>
               <Pressable
                 onPress={() => {
                   const now = new Date();
+                  const k = ekstrakKomponenTanggalWib(now);
                   setSelectedDate(now);
-                  setModalMonth({ year: now.getFullYear(), month: now.getMonth() });
+                  setModalMonth({ year: k.year, month: k.month });
                   setTampilkanSemua(false);
                   setKalenderVisible(false);
                 }}
@@ -387,12 +404,17 @@ export default function AsprakBeranda() {
       <FormSesi
         visible={tambahBuka}
         onClose={() => setTambahBuka(false)}
-        onSubmit={async (data) => {
-          await tambahSesi(data);
-        }}
+        allowedLaboratoriumList={daftarLabTanggungJawab}
+        getKelasOptionsForLab={dapatkanOpsiKelasUntukLab}
+        defaultPesertaPerKelas={defaultPesertaPerKelas}
+        onSubmit={simpanSesiBaru}
       />
     </View>
   );
+}
+
+function Separator() {
+  return <View style={{ height: 10 }} />;
 }
 
 const styles = StyleSheet.create({
@@ -419,12 +441,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stripHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
+  offlineBanner: {
+    backgroundColor: PRAKTO.amberSoft,
+    borderColor: PRAKTO.amberBorder,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 11,
   },
+  offlineText: { fontSize: 12.5, color: PRAKTO.amber, fontWeight: '600', lineHeight: 18 },
+  stripHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   weekNav: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   navArrow: {
     width: 30,
@@ -445,10 +470,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: PRAKTO.border,
   },
-  allChipActive: {
-    backgroundColor: PRAKTO.emeraldSoft,
-    borderColor: PRAKTO.greenBorder,
-  },
+  allChipActive: { backgroundColor: PRAKTO.emeraldSoft, borderColor: PRAKTO.greenBorder },
   allChipText: { fontSize: 11.5, fontWeight: '700', color: PRAKTO.sub },
   allChipTextActive: { color: PRAKTO.primary },
   weekStrip: { flexDirection: 'row', gap: 6 },
@@ -462,53 +484,11 @@ const styles = StyleSheet.create({
     borderColor: PRAKTO.border,
     gap: 3,
   },
-  dayCellSelected: {
-    backgroundColor: PRAKTO.primary,
-    borderColor: PRAKTO.primary,
-  },
-  dayCellToday: {
-    borderColor: PRAKTO.primary,
-  },
+  dayCellSelected: { backgroundColor: PRAKTO.primary, borderColor: PRAKTO.primary },
+  dayCellToday: { borderColor: PRAKTO.primary },
   dayName: { fontSize: 10, fontWeight: '700', color: PRAKTO.sub },
   dayNum: { fontSize: 15, fontWeight: '800', color: PRAKTO.text },
   dayDot: { width: 5, height: 5, borderRadius: 2.5 },
-  list: { gap: 10 },
-  sesiCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: PRAKTO.card,
-    borderRadius: 16,
-    padding: 15,
-    borderWidth: 1,
-    borderColor: PRAKTO.border,
-  },
-  sesiCardOpen: {
-    borderLeftWidth: 4,
-    borderLeftColor: PRAKTO.primary,
-  },
-  cardTopRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  jamMono: { fontSize: 12, fontFamily: PRAKTO.mono, color: PRAKTO.primary, fontWeight: '600' },
-  pill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  pillText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
-  sesiTitle: { fontSize: 15.5, fontWeight: '800', color: PRAKTO.text },
-  sesiMeta: { fontSize: 12.5, color: PRAKTO.sub },
-  emptyCard: {
-    backgroundColor: PRAKTO.card,
-    borderRadius: 18,
-    padding: 28,
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderColor: PRAKTO.border,
-  },
-  emptyTitle: { fontSize: 14.5, fontWeight: '700', color: PRAKTO.text },
-  emptySub: { fontSize: 12.5, color: PRAKTO.sub, textAlign: 'center', lineHeight: 18 },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(20, 31, 26, 0.45)',
@@ -548,18 +528,8 @@ const styles = StyleSheet.create({
   gridNum: { fontSize: 13.5, fontWeight: '600', color: PRAKTO.text },
   gridDot: { width: 5, height: 5, borderRadius: 2.5 },
   modalFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 4 },
-  todayBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 10,
-    backgroundColor: PRAKTO.emeraldSoft,
-  },
+  todayBtn: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, backgroundColor: PRAKTO.emeraldSoft },
   todayBtnText: { fontSize: 12.5, fontWeight: '700', color: PRAKTO.primary },
-  closeBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 10,
-    backgroundColor: PRAKTO.track,
-  },
+  closeBtn: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, backgroundColor: PRAKTO.track },
   closeBtnText: { fontSize: 12.5, fontWeight: '700', color: PRAKTO.text },
 });
