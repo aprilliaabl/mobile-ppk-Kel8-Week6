@@ -242,6 +242,37 @@ export function langgananRosterPraktikanAsprak(
   };
 }
 
+/**
+ * Berlangganan SATU dokumen sesi praktikum secara real-time (dipakai layar detail sesi Asprak).
+ * Listener hanya dipasang pada dokumen yang sedang dilihat, bukan seluruh koleksi.
+ */
+export function langgananDetailSesiAsprak(
+  sesiId: string,
+  callbacks: {
+    onData: (sesi: Sesi | null, meta: { dariCache: boolean; tertunda: boolean }) => void;
+    onError: (pesanError: string) => void;
+  }
+): () => void {
+  if (!isFirebaseConfigured || !db) {
+    callbacks.onError('Konfigurasi Firebase belum tersedia.');
+    return () => {};
+  }
+
+  return onSnapshot(
+    doc(db, COLLECTIONS.SESI, sesiId),
+    { includeMetadataChanges: true },
+    (snap) => {
+      const meta = { dariCache: snap.metadata.fromCache, tertunda: snap.metadata.hasPendingWrites };
+      if (!snap.exists()) {
+        callbacks.onData(null, meta);
+        return;
+      }
+      callbacks.onData(petakanDokumenSesi(snap as QueryDocumentSnapshot<DocumentData>), meta);
+    },
+    (err) => callbacks.onError(pesanFirestore(err))
+  );
+}
+
 /** Berlangganan daftar master laboratorium secara real-time untuk informasi lokasi & radius sesi. */
 export function langgananMasterLaboratoriumAsprak(callbacks: {
   onData: (daftarLab: Laboratorium[]) => void;
