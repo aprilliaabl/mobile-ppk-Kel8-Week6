@@ -282,6 +282,51 @@ Pada sprint ini, presensi dikembangkan menjadi **presensi berbasis lokasi**: pra
 - **Peta dan informasi laboratorium:** Pengguna membuka halaman Maps → aplikasi menampilkan posisi pengguna dan marker laboratorium → pengguna memilih laboratorium → aplikasi menampilkan praktikum yang sedang berlangsung dan berikutnya dari Firestore.
 - **Notifikasi kegiatan:** Asisten membuka sesi, mengubah jadwal, atau memutuskan izin → sistem mengirim push notification → pengguna terkait menerima pemberitahuan.
 
+---
+
+---
+
+# SPRINT 4 — MANAJEMEN LABORATORIUM, DENDA & PAYMENT GATEWAY (MIDTRANS)
+
+### Rencana Pengembangan Lanjutan (Kelompok 8)
+
+Pada sprint ini, aplikasi disempurnakan dengan peran **Aslab** untuk pengelolaan master data laboratorium & distribusi anggota (bulk/single insert CSV), pemantauan aktivitas serta keuangan denda, penghitungan keterlambatan berbasis **grace period** & pembebasan denda untuk **excused absence**, serta integrasi **Midtrans Sandbox** melalui backend Vercel tanpa menyimpan secret key di aplikasi React Native.
+
+---
+
+## 13. Pembagian SRS & Functional Requirements (Sprint 4)
+
+### 👩‍💻 Diah Maulida Pratiwi (TIWI) — Laboratory Management
+- **SRS 1 — Laboratory Data & Configuration (`FR-01` s.d. `FR-02`)** (Role: Aslab): CRUD laboratorium (nama, gedung, koordinat, radius) serta konfigurasi lokasi presensi, grace period keterlambatan, dan nominal denda.
+- **SRS 2 — Laboratory Distribution & Bulk Import (`FR-03` s.d. `FR-06`)** (Role: Aslab): Pembuatan lab single/bulk, distribusi & perpindahan praktikan/asprak antarlaboratorium, tinjauan/edit baris impor secara individual, serta template unduhan terpisah (`laboratorium`, `praktikan`, `asprak`).
+
+### 👨‍💻 Wahyu Aji Gumelar Tri Nugroho (AJI) — Laboratory Operations
+- **SRS 3 — Laboratory Dashboard & Activity Monitoring (`FR-07` s.d. `FR-10`)** (Role: Aslab): Overview jumlah lab/praktikan/aktivitas, pemantauan jadwal & lokasi (filter hari/minggu/bulan), serta ringkasan keuangan dari denda praktikum.
+- **SRS 4 — Practical Session Management (`FR-11` s.d. `FR-13`)** (Role: Asprak): Manajemen daftar kelas, jadwal, buka/tutup sesi, review izin, dan sinkronisasi status sesi secara real-time.
+
+### 🧑‍💻 Arsy Thariq Munawar (TARIQ) — Attendance & Payment Management
+- **SRS 5 — Attendance Validation & Fine Management (`FR-14` s.d. `FR-16`)** (Role: Praktikan & integrasi Asprak): Validasi keterlambatan berdasarkan waktu mulai sesi + grace period, pembuatan tagihan denda tetap anti-duplikat (`denda_{sesiId}_{uid}`), serta pembebasan denda (`DIBEBASKAN`) untuk izin disetujui tanpa mengubah status ketidakhadiran.
+- **SRS 6 — Payment Gateway & Transaction Management (`FR-17` s.d. `FR-18`)** (Role: Praktikan): Integrasi pembayaran denda **Midtrans Sandbox** melalui backend serverless Vercel, verifikasi webhook/callback server-side dengan `signature_key` SHA-512, halaman **Riwayat Pembayaran** persisten (`riwayatPembayaran`), dan notifikasi tagihan baru / pembayaran berhasil / gagal.
+
+---
+
+## 14. Arsitektur Payment Gateway & Setup Midtrans (SRS 6)
+
+Alur transaksi mengikuti pola **Client (Expo React Native) → Backend Serverless (`backend/` di Vercel) → Midtrans Sandbox → Webhook Verification → Firestore & FCM**:
+- **Keamanan Secret Key:** `MIDTRANS_SERVER_KEY`, `MIDTRANS_SIGNATURE_KEY`, dan kredensial Firebase Admin SDK hanya disimpan di Environment Variables backend Vercel (lihat panduan lengkap di [`backend/README.md`](backend/README.md)).
+- **Konfigurasi Expo (`.env`):** Aplikasi hanya memerlukan URL endpoint publik backend:
+  ```env
+  EXPO_PUBLIC_PAYMENT_API_URL=https://<domain-vercel-kamu>
+  ```
+- **Aturan Status Kehadiran:** Pembayaran denda yang diverifikasi **`LUNAS`** melunasi kewajiban administrasi dan masuk ke rekap keuangan Aslab, **tanpa mengubah status kehadiran `TERLAMBAT`**.
+
+### Panduan Pengujian Pembayaran Midtrans Sandbox
+- **Kartu Uji Langsung di WebView (Tanpa Keluar Aplikasi):**
+  - Pilih **Credit/Debit Card** → isi nomor kartu `4811111111111114`, Expiry `12/30`, CVV `123` → masukkan OTP 3DS `112233` untuk simulasi **`LUNAS`** (atau gunakan `4911111111111113` untuk simulasi **`FAILED`**).
+- **Virtual Account / QRIS / e-Wallet:**
+  - Pilih metode di halaman Midtrans Snap untuk mendapatkan nomor VA / kode QR, lalu selesaikan pembayaran melalui simulator resmi Midtrans: **https://simulator.sandbox.midtrans.com**.
+  - Status di halaman pembayaran & **Riwayat Pembayaran** akan otomatis diperbarui melalui webhook backend (`/api/payment/webhook`) maupun tombol **Cek & Verifikasi Status Pembayaran** (`/api/payment/status`).
+
 <p align="center">
   <b>WEEK 6 — MOBILE PRACTICUM ATTENDANCE</b><br/>
   React Native · Expo · Firebase · AI

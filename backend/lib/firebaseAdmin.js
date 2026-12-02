@@ -3,15 +3,27 @@ const { getAuth } = require('firebase-admin/auth');
 const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
 
+function stripQuotes(val) {
+  const s = String(val || '').trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1);
+  }
+  return s;
+}
+
+function normalizePrivateKey(raw) {
+  return stripQuotes(raw).replace(/\\n/g, '\n');
+}
+
 function readServiceAccount() {
   if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
     try {
-      const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+      const parsed = JSON.parse(stripQuotes(process.env.FIREBASE_SERVICE_ACCOUNT_JSON));
       if (parsed && parsed.project_id && parsed.client_email && parsed.private_key) {
         return {
-          projectId: String(parsed.project_id),
-          clientEmail: String(parsed.client_email),
-          privateKey: String(parsed.private_key).replace(/\\n/g, '\n'),
+          projectId: stripQuotes(parsed.project_id),
+          clientEmail: stripQuotes(parsed.client_email),
+          privateKey: normalizePrivateKey(parsed.private_key),
         };
       }
     } catch {
@@ -28,9 +40,9 @@ function readServiceAccount() {
   }
 
   return {
-    projectId: String(projectId).trim(),
-    clientEmail: String(clientEmail).trim(),
-    privateKey: String(privateKey).replace(/\\n/g, '\n'),
+    projectId: stripQuotes(projectId),
+    clientEmail: stripQuotes(clientEmail),
+    privateKey: normalizePrivateKey(privateKey),
   };
 }
 
@@ -44,12 +56,31 @@ function ensureAdminApp() {
 
   const account = readServiceAccount();
   if (!account) {
-    throw new Error('Konfigurasi Firebase Admin belum lengkap di environment variables.');
+    throw new Error('Konfigurasi Firebase Admin belum lengkap atau format JSON tidak valid.');
   }
 
   return initializeApp({
     credential: cert(account),
   });
+}
+
+function testFirebaseAdminInit() {
+  try {
+    const account = readServiceAccount();
+    if (!account) {
+      return {
+        ok: false,
+        error: 'Kredensial Firebase Admin belum terbaca (periksa JSON atau project/email/private_key).',
+      };
+    }
+    ensureAdminApp();
+    return { ok: true, projectId: account.projectId };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Gagal inisialisasi Firebase Admin.',
+    };
+  }
 }
 
 function getDb() {
@@ -73,23 +104,33 @@ async function verifyBearerUser(req) {
     err.statusCode = 401;
     throw err;
   }
+
+  // Inisialisasi admin di luar try/catch verifikasi token agar error private key tidak tertukar menjadi 401.
+  const adminAuth = getAdminAuth();
+
   try {
-    const decoded = await getAdminAuth().verifyIdToken(match[1].trim());
+    const decoded = await adminAuth.verifyIdToken(match[1].trim());
     return {
       uid: decoded.uid,
       email: decoded.email || '',
       name: decoded.name || '',
     };
-  } catch {
-    const err = new Error('Sesi login tidak valid atau sudah kedaluwarsa.');
-    err.statusCode = 401;
-    throw err;
+  } catch (err) {
+    const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
+    const detail = err instanceof Error ? err.message : '';
+    console.warn('[Auth] verifyIdToken gagal:', code || detail);
+    const authErr = new Error(
+      `Sesi login tidak valid atau sudah kedaluwarsa.${code ? ` (${code})` : ''}`
+    );
+    authErr.statusCode = 401;
+    throw authErr;
   }
 }
 
 module.exports = {
   FieldValue,
   isFirebaseAdminConfigured,
+  testFirebaseAdminInit,
   getDb,
   getAdminAuth,
   getAdminMessaging,

@@ -24,3 +24,16 @@ Backend API untuk **SRS 6 (`FR-17`, `FR-18`)**:
    `https://<domain-vercel-kamu>/api/payment/webhook`
 7. Di file `.env` root aplikasi Expo, tambahkan:
    `EXPO_PUBLIC_PAYMENT_API_URL=https://<domain-vercel-kamu>`
+
+## Panduan Pengujian Midtrans Sandbox
+
+Semua metode pembayaran yang aktif di akun Midtrans (Virtual Account, QRIS, e-wallet, Kartu Kredit/Debit, gerai retail) tersedia secara otomatis di halaman Snap Checkout.
+
+1. **Pembayaran langsung di dalam WebView (Kartu Uji Sandbox):**
+   - Pilih metode **Credit/Debit Card** pada halaman Snap.
+   - **Simulasi Sukses (`LUNAS`):** Nomor kartu `4811111111111114`, Expiry masa depan (mis. `12/30`), CVV `123` → masukkan OTP 3DS `112233` → klik **OK**.
+   - **Simulasi Gagal (`FAILED`):** Nomor kartu `4911111111111113`, Expiry `12/30`, CVV `123`.
+2. **Pembayaran Virtual Account / QRIS / e-Wallet:**
+   - Pilih bank/metode di halaman Snap untuk mendapatkan kode bayar / nomor VA / QR.
+   - Buka simulator resmi Midtrans: `https://simulator.sandbox.midtrans.com` → pilih kanal yang sesuai → masukkan nomor VA / QR → klik **Inquire** lalu **Pay**.
+3. Setelah pembayaran di Sandbox berhasil, webhook `/api/payment/webhook` memvalidasi `signature_key` SHA-512 lalu memperbarui status tagihan menjadi **`LUNAS`**, mencatat riwayat transaksi di `riwayatPembayaran`, serta mengirim push notification FCM (tanpa mengubah status kehadiran `TERLAMBAT`).

@@ -54,7 +54,7 @@ async function postAuthJson<T>(
   }
 
   try {
-    const idToken = await user.getIdToken();
+    const idToken = await user.getIdToken(true);
     const res = await fetch(`${getPaymentApiUrl()}${path}`, {
       method: 'POST',
       headers: {

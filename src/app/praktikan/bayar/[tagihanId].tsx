@@ -3,6 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -27,13 +28,19 @@ import {
 } from '../../../services/paymentService';
 
 const FINISH_CALLBACK_URL = 'https://prakto-payment-finish.invalid/done';
+const SIMULATOR_SANDBOX_URL = 'https://simulator.sandbox.midtrans.com';
 
 function infoStatus(status: StatusTagihanDenda) {
   if (status === 'LUNAS') {
     return { label: 'LUNAS', bg: PRAKTO.emeraldSoft, fg: PRAKTO.primary, border: PRAKTO.greenBorder };
   }
   if (status === 'DIBEBASKAN') {
-    return { label: 'DIBEBASKAN (IZIN)', bg: 'rgba(124, 58, 237, 0.12)', fg: '#6D28D9', border: 'rgba(124, 58, 237, 0.28)' };
+    return {
+      label: 'DIBEBASKAN (IZIN)',
+      bg: 'rgba(124, 58, 237, 0.12)',
+      fg: '#6D28D9',
+      border: 'rgba(124, 58, 237, 0.28)',
+    };
   }
   if (status === 'PENDING') {
     return { label: 'MENUNGGU PEMBAYARAN', bg: PRAKTO.amberSoft, fg: PRAKTO.amber, border: PRAKTO.amberBorder };
@@ -57,7 +64,7 @@ function formatWaktuIso(iso?: string): string {
   });
 }
 
-/** FR-17 & FR-18: Halaman Checkout Midtrans Sandbox & Verifikasi Status Denda Praktikan. */
+/** FR-17 & FR-18: Halaman Checkout Midtrans Sandbox, Simulator Shortcut, & Bukti Pembayaran Berhasil. */
 export default function BayarDendaScreen() {
   const { tagihanId } = useLocalSearchParams<{ tagihanId: string }>();
   const router = useRouter();
@@ -83,16 +90,55 @@ export default function BayarDendaScreen() {
 
   const backendSiap = isPaymentBackendConfigured();
 
+  const cekStatusServer = async () => {
+    if (!tagihan) return;
+    setMemverifikasi(true);
+    setPesanInfo(null);
+    try {
+      const hasil = await sinkronStatusPembayaran(tagihan.id);
+      if (!hasil.ok) {
+        setPesanInfo({ tipe: 'err', teks: hasil.error ?? 'Gagal memeriksa status ke server.' });
+        return;
+      }
+
+      if (hasil.status === 'LUNAS') {
+        setSnapUrlAktif(null);
+        setPesanInfo({
+          tipe: 'ok',
+          teks: 'Pembayaran terverifikasi LUNAS oleh Midtrans & backend.',
+        });
+      } else if (hasil.status === 'FAILED') {
+        setSnapUrlAktif(null);
+        setPesanInfo({
+          tipe: 'err',
+          teks: 'Transaksi gagal atau kedaluwarsa. Anda dapat membuat transaksi pembayaran baru.',
+        });
+      } else {
+        setPesanInfo({
+          tipe: 'ok',
+          teks: 'Status masih MENUNGGU PEMBAYARAN. Selesaikan pembayaran di Midtrans lalu cek kembali.',
+        });
+      }
+    } finally {
+      setMemverifikasi(false);
+    }
+  };
+
   const bukaHalamanMidtrans = async (url: string) => {
     if (Platform.OS === 'web') {
       await WebBrowser.openBrowserAsync(url);
       setPesanInfo({
         tipe: 'ok',
-        teks: 'Halaman pembayaran Midtrans dibuka. Setelah selesai membayar, tekan "Cek & Verifikasi Status".',
+        teks: 'Halaman pembayaran Midtrans dibuka. Setelah bayar, gunakan tombol Simulator atau Cek Status.',
       });
       return;
     }
     setSnapUrlAktif(url);
+  };
+
+  const bukaSimulatorSandbox = async () => {
+    await WebBrowser.openBrowserAsync(SIMULATOR_SANDBOX_URL);
+    await cekStatusServer();
   };
 
   const mulaiPembayaran = async (forceNew = false) => {
@@ -117,6 +163,7 @@ export default function BayarDendaScreen() {
       }
 
       if (hasil.alreadySettled || hasil.status === 'LUNAS') {
+        setSnapUrlAktif(null);
         setPesanInfo({
           tipe: 'ok',
           teks: 'Transaksi sudah diverifikasi lunas oleh server.',
@@ -137,39 +184,11 @@ export default function BayarDendaScreen() {
     }
   };
 
-  const cekStatusServer = async () => {
-    if (!tagihan) return;
-    setMemverifikasi(true);
-    setPesanInfo(null);
-    try {
-      const hasil = await sinkronStatusPembayaran(tagihan.id);
-      if (!hasil.ok) {
-        setPesanInfo({ tipe: 'err', teks: hasil.error ?? 'Gagal memeriksa status ke server.' });
-        return;
-      }
+  const tampilkanWebView = Boolean(
+    snapUrlAktif && Platform.OS !== 'web' && tagihan?.status !== 'LUNAS'
+  );
 
-      if (hasil.status === 'LUNAS') {
-        setPesanInfo({
-          tipe: 'ok',
-          teks: 'Pembayaran terverifikasi LUNAS oleh Midtrans & backend.',
-        });
-      } else if (hasil.status === 'FAILED') {
-        setPesanInfo({
-          tipe: 'err',
-          teks: 'Transaksi gagal atau kedaluwarsa. Anda dapat membuat transaksi pembayaran baru.',
-        });
-      } else {
-        setPesanInfo({
-          tipe: 'ok',
-          teks: 'Status masih MENUNGGU PEMBAYARAN. Selesaikan pembayaran di Midtrans lalu cek kembali.',
-        });
-      }
-    } finally {
-      setMemverifikasi(false);
-    }
-  };
-
-  if (snapUrlAktif && Platform.OS !== 'web') {
+  if (tampilkanWebView && snapUrlAktif) {
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.webHeader}>
@@ -189,6 +208,13 @@ export default function BayarDendaScreen() {
               {tagihan?.orderIdMidtrans || 'Checkout Pembayaran Denda'}
             </Text>
           </View>
+          <Pressable
+            onPress={() => void bukaSimulatorSandbox()}
+            accessibilityRole="button"
+            style={styles.simChip}
+          >
+            <Text style={styles.simChipText}>Simulator</Text>
+          </Pressable>
           <Pressable
             onPress={() => void WebBrowser.openBrowserAsync(snapUrlAktif)}
             accessibilityRole="button"
@@ -210,6 +236,25 @@ export default function BayarDendaScreen() {
               <Text style={styles.webLoadingText}>Memuat halaman Midtrans Snap...</Text>
             </View>
           )}
+          onShouldStartLoadWithRequest={(req) => {
+            const url = req.url || '';
+            if (url.startsWith(FINISH_CALLBACK_URL)) {
+              setSnapUrlAktif(null);
+              void cekStatusServer();
+              return false;
+            }
+            if (
+              url &&
+              !url.startsWith('http://') &&
+              !url.startsWith('https://') &&
+              !url.startsWith('about:') &&
+              !url.startsWith('blob:')
+            ) {
+              void Linking.openURL(url).catch(() => {});
+              return false;
+            }
+            return true;
+          }}
           onNavigationStateChange={(nav) => {
             if (
               nav.url.startsWith(FINISH_CALLBACK_URL) ||
@@ -236,6 +281,94 @@ export default function BayarDendaScreen() {
           <Text style={styles.backFallbackText}>Kembali</Text>
         </Pressable>
       </View>
+    );
+  }
+
+  // Halaman khusus "Pembayaran Berhasil" otomatis tampil ketika webhook/verifikasi mengubah status jadi LUNAS.
+  if (tagihan.status === 'LUNAS') {
+    return (
+      <ScrollView
+        style={styles.root}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 36 },
+        ]}
+      >
+        <View style={styles.inner}>
+          <View style={styles.topBar}>
+            <Pressable onPress={() => router.back()} accessibilityRole="button" style={styles.backBtn}>
+              <Ikon nama="kembali" size={18} color={PRAKTO.text} />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.pageTitle}>Bukti Pembayaran</Text>
+              <Text style={styles.pageSub}>Terverifikasi Webhook Midtrans</Text>
+            </View>
+            <View style={styles.verifiedPill}>
+              <Text style={styles.verifiedPillText}>LUNAS</Text>
+            </View>
+          </View>
+
+          <View style={styles.successCard}>
+            <View style={styles.successIconRing}>
+              <Ikon nama="centang" size={38} color={PRAKTO.primary} />
+            </View>
+            <Text style={styles.successTitle}>Pembayaran Berhasil</Text>
+            <Text style={styles.successSub}>
+              Tagihan denda praktikum telah diverifikasi lunas melalui server Midtrans.
+            </Text>
+            <Text style={styles.successNominal}>
+              Rp {tagihan.nominal.toLocaleString('id-ID')}
+            </Text>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardHeading}>Rincian Transaksi</Text>
+            <DetailRow label="Praktikum" value={`${tagihan.namaSesi} • ${tagihan.kelas}`} />
+            <DetailRow label="Tanggal Tagihan" value={tagihan.tanggalTagihan} />
+            <DetailRow
+              label="Order ID Midtrans"
+              value={tagihan.orderIdMidtrans || '-'}
+              mono
+            />
+            <DetailRow
+              label="Metode Pembayaran"
+              value={tagihan.metodePembayaran ? tagihan.metodePembayaran.toUpperCase() : 'MIDTRANS'}
+            />
+            <DetailRow
+              label="Waktu Lunas"
+              value={formatWaktuIso(tagihan.dibayarPada || tagihan.updatedAtIso)}
+            />
+            <DetailRow
+              label="Status Kehadiran"
+              value={`TERLAMBAT (+${tagihan.menitKeterlambatan} MNT)`}
+              badgeColor={{ bg: PRAKTO.amberSoft, fg: PRAKTO.amber }}
+            />
+            <View style={styles.noticeBox}>
+              <Text style={styles.noticeText}>
+                Pelunasan denda sudah tercatat di riwayat pembayaran dan dashboard keuangan Aslab. Status kehadiran tetap tercatat terlambat sesuai ketentuan SRS.
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.actionStack}>
+            <Pressable
+              onPress={() => router.replace('/praktikan/pembayaran' as never)}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.9 }]}
+            >
+              <Text style={styles.primaryBtnText}>Lihat Riwayat Pembayaran</Text>
+              <Ikon nama="panahKanan" size={16} color="#FFFFFF" />
+            </Pressable>
+            <Pressable
+              onPress={() => router.replace('/praktikan/beranda' as never)}
+              accessibilityRole="button"
+              style={styles.secondaryBtn}
+            >
+              <Text style={styles.secondaryBtnText}>Kembali ke Beranda</Text>
+            </Pressable>
+          </View>
+        </View>
+      </ScrollView>
     );
   }
 
@@ -297,6 +430,18 @@ export default function BayarDendaScreen() {
             Terlambat {tagihan.menitKeterlambatan} menit • {tagihan.alasan}
           </Text>
         </View>
+
+        {tagihan.status === 'FAILED' && (
+          <View style={styles.failedBanner}>
+            <Ikon nama="peringatan" size={18} color={PRAKTO.red} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.failedTitle}>Pembayaran Gagal / Kedaluwarsa</Text>
+              <Text style={styles.failedSub}>
+                Transaksi sebelumnya belum berhasil diselesaikan. Buat transaksi baru untuk melakukan pembayaran ulang.
+              </Text>
+            </View>
+          </View>
+        )}
 
         {pesanInfo && (
           <View
@@ -366,14 +511,25 @@ export default function BayarDendaScreen() {
             </Pressable>
 
             {tagihan.status === 'PENDING' && (
-              <Pressable
-                onPress={() => void mulaiPembayaran(true)}
-                disabled={memuatSnap || memverifikasi}
-                accessibilityRole="button"
-                style={styles.secondaryBtn}
-              >
-                <Text style={styles.secondaryBtnText}>Ganti Metode / Buat Order Baru</Text>
-              </Pressable>
+              <>
+                <Pressable
+                  onPress={() => void bukaSimulatorSandbox()}
+                  disabled={memuatSnap || memverifikasi}
+                  accessibilityRole="button"
+                  style={styles.simulatorBtn}
+                >
+                  <Text style={styles.simulatorBtnText}>Buka Simulator Midtrans (VA / QRIS)</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => void mulaiPembayaran(true)}
+                  disabled={memuatSnap || memverifikasi}
+                  accessibilityRole="button"
+                  style={styles.secondaryBtn}
+                >
+                  <Text style={styles.secondaryBtnText}>Ganti Metode / Buat Order Baru</Text>
+                </Pressable>
+              </>
             )}
 
             {!!tagihan.orderIdMidtrans && (
@@ -476,6 +632,42 @@ const styles = StyleSheet.create({
     backgroundColor: PRAKTO.emeraldSoft,
   },
   historyChipText: { fontSize: 12.5, fontWeight: '800', color: PRAKTO.primary },
+  verifiedPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: PRAKTO.emeraldSoft,
+    borderWidth: 1,
+    borderColor: PRAKTO.greenBorder,
+  },
+  verifiedPillText: { fontSize: 11, fontWeight: '800', color: PRAKTO.primary },
+  successCard: {
+    backgroundColor: PRAKTO.card,
+    borderRadius: 22,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: PRAKTO.greenBorder,
+    alignItems: 'center',
+    gap: 8,
+  },
+  successIconRing: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: PRAKTO.emeraldSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  successTitle: { fontSize: 22, fontWeight: '800', color: PRAKTO.text, letterSpacing: -0.3 },
+  successSub: { fontSize: 13, color: PRAKTO.sub, textAlign: 'center', lineHeight: 19 },
+  successNominal: {
+    marginTop: 6,
+    fontSize: 30,
+    fontWeight: '800',
+    color: PRAKTO.primary,
+    fontFamily: PRAKTO.mono,
+  },
   warnBox: {
     backgroundColor: PRAKTO.amberSoft,
     borderWidth: 1,
@@ -499,6 +691,18 @@ const styles = StyleSheet.create({
   heroNominal: { fontSize: 32, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.5, marginTop: 4 },
   heroCourse: { fontSize: 15.5, fontWeight: '700', color: '#FFFFFF' },
   heroReason: { fontSize: 12.5, color: '#D1FAE5', lineHeight: 18 },
+  failedBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: PRAKTO.redSoft,
+    borderWidth: 1,
+    borderColor: PRAKTO.redBorder,
+    borderRadius: 16,
+    padding: 14,
+  },
+  failedTitle: { fontSize: 13.5, fontWeight: '800', color: PRAKTO.red },
+  failedSub: { fontSize: 12.5, color: PRAKTO.text, lineHeight: 18 },
   feedbackBox: { borderRadius: 14, padding: 13, borderWidth: 1 },
   feedbackOk: { backgroundColor: PRAKTO.emeraldSoft, borderColor: PRAKTO.greenBorder },
   feedbackErr: { backgroundColor: PRAKTO.redSoft, borderColor: PRAKTO.redBorder },
@@ -541,6 +745,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   primaryBtnText: { fontSize: 14.5, fontWeight: '800', color: '#FFFFFF' },
+  simulatorBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PRAKTO.amberSoft,
+    borderWidth: 1,
+    borderColor: PRAKTO.amberBorder,
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+  },
+  simulatorBtnText: { fontSize: 13.5, fontWeight: '800', color: PRAKTO.amber },
   secondaryBtn: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -566,7 +781,7 @@ const styles = StyleSheet.create({
   webHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     paddingHorizontal: 14,
     paddingVertical: 10,
     backgroundColor: PRAKTO.card,
@@ -575,13 +790,22 @@ const styles = StyleSheet.create({
   },
   webTitle: { fontSize: 15.5, fontWeight: '800', color: PRAKTO.text },
   webSub: { fontSize: 11.5, color: PRAKTO.sub, fontFamily: PRAKTO.mono },
+  simChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: PRAKTO.amberSoft,
+    borderWidth: 1,
+    borderColor: PRAKTO.amberBorder,
+  },
+  simChipText: { fontSize: 11.5, fontWeight: '800', color: PRAKTO.amber },
   browserChip: {
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 10,
     backgroundColor: PRAKTO.emeraldSoft,
   },
-  browserChipText: { fontSize: 12, fontWeight: '700', color: PRAKTO.primary },
+  browserChipText: { fontSize: 11.5, fontWeight: '700', color: PRAKTO.primary },
   webLoading: {
     position: 'absolute',
     inset: 0,

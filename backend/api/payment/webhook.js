@@ -37,6 +37,18 @@ module.exports = async function handler(req, res) {
       return res.status(403).json({ ok: false, error: 'Signature webhook Midtrans tidak valid.' });
     }
 
+    const isTestNotif =
+      orderId.startsWith('payment_notif_test') ||
+      String(body.transaction_type || '').toLowerCase() === 'payment_notif_test';
+    if (isTestNotif) {
+      return res.status(200).json({
+        ok: true,
+        test: true,
+        orderId,
+        message: 'Midtrans test notification diterima.',
+      });
+    }
+
     const db = getDb();
     let tagihanId = '';
     let dendaData = null;
@@ -63,7 +75,12 @@ module.exports = async function handler(req, res) {
     }
 
     if (!dendaData || !tagihanId) {
-      return res.status(404).json({ ok: false, error: 'Tagihan untuk order_id tersebut tidak ditemukan.' });
+      return res.status(200).json({
+        ok: true,
+        ignored: true,
+        orderId,
+        message: 'Order tidak ditemukan di database, diabaikan.',
+      });
     }
 
     const amountPayload = Math.round(Number(grossAmountRaw));

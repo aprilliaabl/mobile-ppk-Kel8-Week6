@@ -225,7 +225,15 @@ service cloud.firestore {
     // ------------------------------------------------------------------
     match /presensi/{presensiId} {
 
-      allow read: if isAslab() || isAsprak()
+      allow get: if isAslab() || isAsprak()
+        || (
+          isActiveUser()
+          && (
+            (resource == null && presensiId.matches('.*_' + request.auth.uid))
+            || (resource != null && resource.data.praktikanId == request.auth.uid)
+          )
+        );
+      allow list: if isAslab() || isAsprak()
         || (isActiveUser() && resource.data.praktikanId == request.auth.uid);
 
       allow create: if isPraktikan()
@@ -270,7 +278,15 @@ service cloud.firestore {
     // ------------------------------------------------------------------
     match /denda/{dendaId} {
 
-      allow read: if isAslab() || isAsprak()
+      allow get: if isAslab() || isAsprak()
+        || (
+          isActiveUser()
+          && (
+            (resource == null && dendaId.matches('denda_.*_' + request.auth.uid))
+            || (resource != null && resource.data.praktikanId == request.auth.uid)
+          )
+        );
+      allow list: if isAslab() || isAsprak()
         || (isActiveUser() && resource.data.praktikanId == request.auth.uid);
 
       allow create: if isPraktikan()
@@ -327,7 +343,15 @@ service cloud.firestore {
     // ------------------------------------------------------------------
     match /izin/{izinId} {
 
-      allow read: if isAslab() || isAsprak()
+      allow get: if isAslab() || isAsprak()
+        || (
+          isActiveUser()
+          && (
+            (resource == null && izinId.matches('.*_' + request.auth.uid))
+            || (resource != null && resource.data.praktikanId == request.auth.uid)
+          )
+        );
+      allow list: if isAslab() || isAsprak()
         || (isActiveUser() && resource.data.praktikanId == request.auth.uid);
 
       allow create: if isPraktikan()
