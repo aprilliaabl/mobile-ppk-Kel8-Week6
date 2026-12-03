@@ -55,8 +55,21 @@ export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
     }
   }, []);
   useEffect(() => {
-    void muatUser();
-  }, [muatUser]);
+    let aktif = true;
+    muatSemuaUser()
+      .then((list) => {
+        if (!aktif) return;
+        setUsers(list);
+        setErrUsers(null);
+      })
+      .catch((e) => {
+        if (!aktif) return;
+        setErrUsers(pesanGalat(e));
+      });
+    return () => {
+      aktif = false;
+    };
+  }, []);
 
   const jmlPraktikan = anggota.filter((a) => a.role === 'praktikan').length;
   const jmlAsprak = anggota.filter((a) => a.role === 'asprak').length;
@@ -199,13 +212,15 @@ function PanelAnggota({ labs, anggota, users }: { labs: Laboratorium[]; anggota:
 function FormTambah({ visible, onClose, labs, anggota, users }: { visible: boolean; onClose: () => void; labs: Laboratorium[]; anggota: Anggota[]; users: ProfilUser[] }) {
   const [cari, setCari] = useState('');
   const [user, setUser] = useState<ProfilUser | null>(null);
-  const [labId, setLabId] = useState('');
+  const [labId, setLabId] = useState(labs[0]?.id ?? '');
   const [role, setRole] = useState<Role>('praktikan');
   const [kelas, setKelas] = useState('');
   const [galat, setGalat] = useState<string | null>(null);
   const [proses, setProses] = useState(false);
+  const [wasVisible, setWasVisible] = useState(visible);
 
-  useEffect(() => {
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (visible) {
       setCari('');
       setUser(null);
@@ -214,7 +229,7 @@ function FormTambah({ visible, onClose, labs, anggota, users }: { visible: boole
       setKelas('');
       setGalat(null);
     }
-  }, [visible, labs]);
+  }
 
   const q = cari.trim().toLowerCase();
   const hasil = q.length < 2 ? [] : users.filter((u) => u.nim.toLowerCase().includes(q) || u.nama.toLowerCase().includes(q)).slice(0, 5);
@@ -289,17 +304,19 @@ function FormTambah({ visible, onClose, labs, anggota, users }: { visible: boole
 
 function FormPindah({ anggota, onClose, labs, semua }: { anggota: Anggota | null; onClose: () => void; labs: Laboratorium[]; semua: Anggota[] }) {
   const [tujuan, setTujuan] = useState('');
-  const [kelas, setKelas] = useState('');
+  const [kelas, setKelas] = useState(anggota?.kelas ?? '');
   const [galat, setGalat] = useState<string | null>(null);
   const [proses, setProses] = useState(false);
+  const [prevAnggota, setPrevAnggota] = useState<Anggota | null>(anggota);
 
-  useEffect(() => {
+  if (anggota !== prevAnggota) {
+    setPrevAnggota(anggota);
     if (anggota) {
       setTujuan('');
       setKelas(anggota.kelas);
       setGalat(null);
     }
-  }, [anggota]);
+  }
 
   const simpan = async () => {
     const lab = labs.find((l) => l.id === tujuan);
@@ -505,10 +522,13 @@ function KartuBaris({ row, jenis, onEdit, onTerima, onTolak, onTinjau }: { row: 
 }
 
 function FormEditBaris({ row, jenis, onClose, onSimpan }: { row: ImportRow | null; jenis: JenisImpor; onClose: () => void; onSimpan: (r: ImportRow) => void }) {
-  const [nilai, setNilai] = useState<Record<string, string>>({});
-  useEffect(() => {
+  const [nilai, setNilai] = useState<Record<string, string>>(() => (row ? { ...row.values } : {}));
+  const [prevRow, setPrevRow] = useState<ImportRow | null>(row);
+
+  if (row !== prevRow) {
+    setPrevRow(row);
     if (row) setNilai({ ...row.values });
-  }, [row]);
+  }
 
   return (
     <BottomSheet visible={!!row} onClose={onClose} title={row ? `Edit baris ${row.rowNumber}` : 'Edit baris'} theme="light">

@@ -3,16 +3,16 @@ import { collection, doc, getDoc, onSnapshot, query, where } from "firebase/fire
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { auth, COLLECTIONS, db, isFirebaseConfigured } from "../config/firebase";
 import {
+  bersihkanPresensiLokal,
   buatIdPresensi,
   type CatatanPresensi,
   emitPresensi,
   getPresensiSnapshot,
   presensiStore,
-  resetPresensiDemo,
   subscribePresensi,
 } from './presensiStore';
 import { bacaCacheSesi, simpanCacheSesi } from './cacheSesi';
-import { resetIzinDemo } from './izinStore';
+import { bersihkanIzinLokal } from './izinStore';
 import {
   bukaSesiFS,
   dengarSesi,
@@ -581,7 +581,7 @@ export function resetDemo() {
   // Saat Firestore aktif, data sesi di server tidak ikut dihapus oleh reset demo.
   if (!sesiAktif()) sesiState = buatSesiAwal();
   Object.keys(rekapTambahan).forEach((k) => delete rekapTambahan[k]);
-  resetPresensiDemo();
-  resetIzinDemo();
+  bersihkanPresensiLokal();
+  bersihkanIzinLokal();
   emit();
 }
