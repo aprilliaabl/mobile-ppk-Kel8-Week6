@@ -29,6 +29,7 @@ async function kirimNotifikasiLokal(
         body,
         data,
         sound: true,
+        priority: Notifications.AndroidNotificationPriority.HIGH,
       },
       trigger: null,
     });
@@ -96,6 +97,16 @@ export default function FCMInitializer() {
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
+        console.log('[FR-22] Sesi snapshot diterima:', snapshot.size);
+
+        snapshot.docChanges().forEach((change) => {
+          console.log('[FR-22] Perubahan sesi:', {
+            id: change.doc.id,
+            type: change.type,
+            status: change.doc.data().status,
+          });
+        });  
+
         if (snapshotPertama) {
           snapshot.docs.forEach((item) => {
             sesiSebelumnya.set(item.id, item.data());
