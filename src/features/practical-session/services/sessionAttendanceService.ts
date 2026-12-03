@@ -35,6 +35,10 @@ import type {
 } from '../../../constants/types';
 import type { SessionAttendanceRow, TargetStatusPresensiAsprak } from '../types';
 import { validasiTransisiStatusSesi } from '../utils/attendanceUtils';
+import {
+  apakahDaftarIzinSama,
+  apakahDaftarPresensiSama,
+} from '../utils/realtimeSyncUtils';
 
 const STATUS_DENDA_DAPAT_DIBEBASKAN = new Set(['BELUM_DIBAYAR', 'PENDING', 'FAILED']);
 
@@ -121,18 +125,29 @@ export function langgananPresensiSesi(
   }
 
   const q = query(collection(db, COLLECTIONS.PRESENSI), where('sesiId', '==', sesiId));
+  let lastList: CatatanPresensi[] | null = null;
+  let lastMetaKey = '';
   return onSnapshot(
     q,
     { includeMetadataChanges: true },
     (snap) => {
-      const list: CatatanPresensi[] = snap.docs.map((d) => ({
-        ...(d.data() as CatatanPresensi),
-        id: d.id,
-      }));
-      callbacks.onData(list, {
+      const list: CatatanPresensi[] = snap.docs
+        .map((d) => ({
+          ...(d.data() as CatatanPresensi),
+          id: d.id,
+        }))
+        .sort((a, b) => (a.id ?? '').localeCompare(b.id ?? ''));
+      const meta = {
         dariCache: snap.metadata.fromCache,
         tertunda: snap.metadata.hasPendingWrites,
-      });
+      };
+      const metaKey = `${meta.dariCache ? 1 : 0}:${meta.tertunda ? 1 : 0}`;
+      if (lastList !== null && lastMetaKey === metaKey && apakahDaftarPresensiSama(lastList, list)) {
+        return;
+      }
+      lastList = list;
+      lastMetaKey = metaKey;
+      callbacks.onData(list, meta);
     },
     (err) => callbacks.onError(pesanFirestore(err))
   );
@@ -152,22 +167,33 @@ export function langgananIzinSesi(
   }
 
   const q = query(collection(db, COLLECTIONS.IZIN), where('sesiId', '==', sesiId));
+  let lastList: PengajuanIzin[] | null = null;
+  let lastMetaKey = '';
   return onSnapshot(
     q,
     { includeMetadataChanges: true },
     (snap) => {
-      const list: PengajuanIzin[] = snap.docs.map((d) => {
-        const data = d.data() as PengajuanIzin;
-        return {
-          ...data,
-          id: d.id,
-          klasifikasiAI: data.klasifikasiAI ?? klasifikasikanAlasanIzin(data.alasan ?? ''),
-        };
-      });
-      callbacks.onData(list, {
+      const list: PengajuanIzin[] = snap.docs
+        .map((d) => {
+          const data = d.data() as PengajuanIzin;
+          return {
+            ...data,
+            id: d.id,
+            klasifikasiAI: data.klasifikasiAI ?? klasifikasikanAlasanIzin(data.alasan ?? ''),
+          };
+        })
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const meta = {
         dariCache: snap.metadata.fromCache,
         tertunda: snap.metadata.hasPendingWrites,
-      });
+      };
+      const metaKey = `${meta.dariCache ? 1 : 0}:${meta.tertunda ? 1 : 0}`;
+      if (lastList !== null && lastMetaKey === metaKey && apakahDaftarIzinSama(lastList, list)) {
+        return;
+      }
+      lastList = list;
+      lastMetaKey = metaKey;
+      callbacks.onData(list, meta);
     },
     (err) => callbacks.onError(pesanFirestore(err))
   );

@@ -18,6 +18,7 @@ import { Ikon } from '../../../components/Ikon';
 import { KontrolSesi } from '../../../components/KontrolSesi';
 import { SessionStatusBadge } from '../../../components/SessionStatusBadge';
 import { ErrorState, LoadingState } from '../../../components/StateView';
+import { SyncStatusBanner } from '../../../components/SyncStatusBanner';
 import type { PengajuanIzin } from '../../../constants/types';
 import {
   formatJamWib,
@@ -29,6 +30,7 @@ import { AttendanceStatusSelector } from '../../../features/practical-session/co
 import { LeaveRequestCard } from '../../../features/practical-session/components/LeaveRequestCard';
 import { useAttendance } from '../../../features/practical-session/hooks/useAttendance';
 import { useLeaveRequests } from '../../../features/practical-session/hooks/useLeaveRequests';
+import { useNetworkSyncState } from '../../../features/practical-session/hooks/useNetworkSyncState';
 import { useSessionDetail } from '../../../features/practical-session/hooks/useSessionDetail';
 import type {
   SessionAttendanceRow,
@@ -72,6 +74,7 @@ export default function AsprakDetailSesi() {
     loading: presensiLoading,
     error: presensiError,
     dariCache: presensiCache,
+    tertunda: presensiTertunda,
     ubahStatus,
     muatUlang: muatUlangPresensi,
   } = useAttendance(sesi);
@@ -82,9 +85,16 @@ export default function AsprakDetailSesi() {
     disetujuiCount,
     loading: izinLoading,
     error: izinError,
+    dariCache: izinCache,
+    tertunda: izinTertunda,
     prosesIzin,
     muatUlang: muatUlangIzin,
   } = useLeaveRequests(id);
+
+  const syncState = useNetworkSyncState({
+    dariCache: sesiCache || presensiCache || izinCache,
+    tertunda: sesiTertunda || presensiTertunda || izinTertunda,
+  });
 
   const [tab, setTab] = useState<TabDetail>(() => (initialTab === 'izin' ? 'izin' : 'presensi'));
   const [filterPresensi, setFilterPresensi] = useState<FilterKehadiranSesi>('semua');
@@ -241,7 +251,6 @@ export default function AsprakDetailSesi() {
   }
 
   const sesiDitutup = sesi.status === 'ditutup';
-  const sedangCache = sesiCache || presensiCache;
 
   const header = (
     <View style={styles.inner}>
@@ -259,15 +268,14 @@ export default function AsprakDetailSesi() {
         <SessionStatusBadge status={sesi.status} size="md" />
       </View>
 
-      {(sedangCache || sesiTertunda) && (
-        <View style={styles.syncBanner}>
-          <Text style={styles.syncBannerText}>
-            {sesiTertunda
-              ? 'Menyinkronkan perubahan status sesi ke server…'
-              : 'Menampilkan data tersimpan di perangkat. Pembaruan otomatis aktif saat koneksi kembali.'}
-          </Text>
-        </View>
-      )}
+      <SyncStatusBanner
+        mode={syncState.mode}
+        onRetry={() => {
+          muatUlangSesi();
+          muatUlangPresensi();
+          muatUlangIzin();
+        }}
+      />
 
       {/* Hero Ringkasan Presensi */}
       <View style={styles.heroCard}>
@@ -527,14 +535,6 @@ const styles = StyleSheet.create({
   },
   topTitle: { fontSize: 17, fontWeight: '800', color: PRAKTO.text },
   topSub: { fontSize: 12, color: PRAKTO.sub, marginTop: 1 },
-  syncBanner: {
-    backgroundColor: PRAKTO.amberSoft,
-    borderColor: PRAKTO.amberBorder,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 10,
-  },
-  syncBannerText: { fontSize: 12, fontWeight: '600', color: PRAKTO.amber, lineHeight: 17 },
   heroCard: {
     backgroundColor: PRAKTO.primary,
     borderRadius: 22,

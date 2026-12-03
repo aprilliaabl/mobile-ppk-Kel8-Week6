@@ -9,8 +9,10 @@ import { FormSesi } from '../../../components/FormSesi';
 import { Ikon } from '../../../components/Ikon';
 import { SessionCard } from '../../../components/SessionCard';
 import { ErrorState, LoadingState } from '../../../components/StateView';
+import { SyncStatusBanner } from '../../../components/SyncStatusBanner';
 import type { DataSesi, Sesi } from '../../../constants/types';
 import { useAsprakClasses } from '../../../features/practical-session/hooks/useAsprakClasses';
+import { useNetworkSyncState } from '../../../features/practical-session/hooks/useNetworkSyncState';
 import {
   dapatkanGridBulanWib,
   dapatkanMingguWib,
@@ -54,6 +56,11 @@ export default function AsprakBeranda() {
     return { year: k.year, month: k.month };
   });
   const [tambahBuka, setTambahBuka] = useState(false);
+
+  const syncState = useNetworkSyncState({
+    dariCache: meta.dariCache,
+    tertunda: meta.tertundaIds.size > 0,
+  });
 
   const weekDays = useMemo(() => dapatkanMingguWib(selectedDate), [selectedDate]);
   const selectedKey = keKunciTanggalWib(selectedDate);
@@ -172,13 +179,7 @@ export default function AsprakBeranda() {
         </Pressable>
       </View>
 
-      {meta.dariCache && !loading && (
-        <View style={styles.offlineBanner}>
-          <Text style={styles.offlineText}>
-            Koneksi terputus. Menampilkan jadwal tersimpan; perubahan akan disinkronkan otomatis.
-          </Text>
-        </View>
-      )}
+      {!loading && <SyncStatusBanner mode={syncState.mode} onRetry={muatUlang} />}
 
       {opsiKelas.length > 2 && (
         <FilterTabs
@@ -441,14 +442,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  offlineBanner: {
-    backgroundColor: PRAKTO.amberSoft,
-    borderColor: PRAKTO.amberBorder,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 11,
-  },
-  offlineText: { fontSize: 12.5, color: PRAKTO.amber, fontWeight: '600', lineHeight: 18 },
   stripHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   weekNav: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   navArrow: {
