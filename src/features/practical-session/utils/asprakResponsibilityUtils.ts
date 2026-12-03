@@ -258,10 +258,15 @@ export function hitungMetrikOverviewAsprak(
     }
   }
 
+  const totalPraktikanTerdaftar =
+    praktikanUnik.size > 0
+      ? praktikanUnik.size
+      : daftarKelas.reduce((total, kelas) => total + kelas.jumlahPraktikanTerdaftar, 0);
+
   return {
     totalKelas: daftarKelas.length,
     totalLaboratorium: labSet.size,
-    totalPraktikanTerdaftar: praktikanUnik.size,
+    totalPraktikanTerdaftar,
     totalSesi: daftarSesi.length,
     sesiDibuka: daftarSesi.filter((s) => s.status === 'dibuka').length,
     sesiMendatang: daftarSesi.filter((s) => s.status === 'belum_dibuka').length,

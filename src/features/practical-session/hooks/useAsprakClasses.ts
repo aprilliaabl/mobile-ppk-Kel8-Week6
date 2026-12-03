@@ -32,7 +32,9 @@ interface InternalScheduleState {
   rosterList: Anggota[];
   labList: Laboratorium[];
   meta: AsprakScheduleSnapshotMeta;
-  error: string | null;
+  sesiError: string | null;
+  labError: string | null;
+  rosterError: string | null;
 }
 
 const META_AWAL: AsprakScheduleSnapshotMeta = {
@@ -69,7 +71,9 @@ export function useAsprakClasses() {
     rosterList: [],
     labList: [],
     meta: META_AWAL,
-    error: null,
+    sesiError: null,
+    labError: null,
+    rosterError: null,
   }));
 
   useEffect(() => {
@@ -77,40 +81,40 @@ export function useAsprakClasses() {
 
     let aktif = true;
 
+    const buatBase = (prev: InternalScheduleState): InternalScheduleState =>
+      prev.subscriptionKey === activeSubscriptionKey
+        ? prev
+        : {
+            subscriptionKey: activeSubscriptionKey,
+            sesiReady: false,
+            rosterReady: false,
+            labReady: false,
+            sesiList: [],
+            rosterList: [],
+            labList: prev.labList,
+            meta: META_AWAL,
+            sesiError: null,
+            labError: null,
+            rosterError: null,
+          };
+
     const stopSesi = langgananSesiTanggungJawabAsprak(penugasan, {
       onData: (daftarSesi, meta) => {
         if (!aktif) return;
-        setState((prev) => {
-          const base =
-            prev.subscriptionKey === activeSubscriptionKey
-              ? prev
-              : {
-                  subscriptionKey: activeSubscriptionKey,
-                  sesiReady: false,
-                  rosterReady: false,
-                  labReady: false,
-                  sesiList: [],
-                  rosterList: [],
-                  labList: prev.labList,
-                  meta: META_AWAL,
-                  error: null,
-                };
-          return {
-            ...base,
-            sesiReady: true,
-            sesiList: daftarSesi,
-            meta,
-            error: null,
-          };
-        });
+        setState((prev) => ({
+          ...buatBase(prev),
+          sesiReady: true,
+          sesiList: daftarSesi,
+          meta,
+          sesiError: null,
+        }));
       },
       onError: (pesanError) => {
         if (!aktif) return;
         setState((prev) => ({
-          ...prev,
-          subscriptionKey: activeSubscriptionKey,
+          ...buatBase(prev),
           sesiReady: true,
-          error: pesanError,
+          sesiError: pesanError,
         }));
       },
     });
@@ -118,35 +122,23 @@ export function useAsprakClasses() {
     const stopRoster = langgananRosterPraktikanAsprak(penugasan, {
       onData: (daftarPraktikan) => {
         if (!aktif) return;
-        setState((prev) => {
-          const base =
-            prev.subscriptionKey === activeSubscriptionKey
-              ? prev
-              : {
-                  subscriptionKey: activeSubscriptionKey,
-                  sesiReady: false,
-                  rosterReady: false,
-                  labReady: false,
-                  sesiList: [],
-                  rosterList: [],
-                  labList: prev.labList,
-                  meta: META_AWAL,
-                  error: null,
-                };
-          return {
-            ...base,
-            rosterReady: true,
-            rosterList: daftarPraktikan,
-          };
-        });
+        setState((prev) => ({
+          ...buatBase(prev),
+          rosterReady: true,
+          rosterList: daftarPraktikan,
+          rosterError: null,
+        }));
       },
       onError: (pesanError) => {
         if (!aktif) return;
+        // Roster praktikan bersifat pengayaan; bila gagal (mis. rules belum diperbarui),
+        // jadwal dan daftar kelas tetap ditampilkan memakai fallback data sesi.
+        console.warn('[useAsprakClasses] Gagal memuat roster praktikan:', pesanError);
         setState((prev) => ({
-          ...prev,
-          subscriptionKey: activeSubscriptionKey,
+          ...buatBase(prev),
           rosterReady: true,
-          error: prev.error ?? pesanError,
+          rosterList: [],
+          rosterError: pesanError,
         }));
       },
     });
@@ -154,35 +146,19 @@ export function useAsprakClasses() {
     const stopLab = langgananMasterLaboratoriumAsprak({
       onData: (daftarLab) => {
         if (!aktif) return;
-        setState((prev) => {
-          const base =
-            prev.subscriptionKey === activeSubscriptionKey
-              ? prev
-              : {
-                  subscriptionKey: activeSubscriptionKey,
-                  sesiReady: false,
-                  rosterReady: false,
-                  labReady: false,
-                  sesiList: [],
-                  rosterList: [],
-                  labList: [],
-                  meta: META_AWAL,
-                  error: null,
-                };
-          return {
-            ...base,
-            labReady: true,
-            labList: daftarLab,
-          };
-        });
+        setState((prev) => ({
+          ...buatBase(prev),
+          labReady: true,
+          labList: daftarLab,
+          labError: null,
+        }));
       },
       onError: (pesanError) => {
         if (!aktif) return;
         setState((prev) => ({
-          ...prev,
-          subscriptionKey: activeSubscriptionKey,
+          ...buatBase(prev),
           labReady: true,
-          error: prev.error ?? pesanError,
+          labError: pesanError,
         }));
       },
     });
@@ -196,12 +172,11 @@ export function useAsprakClasses() {
   }, [activeSubscriptionKey, authLoading, penugasan]);
 
   const dataSesuaiKey = state.subscriptionKey === activeSubscriptionKey;
+  const error = dataSesuaiKey ? (state.sesiError ?? state.labError) : null;
   const loading =
     authLoading ||
     !dataSesuaiKey ||
-    (!state.error && (!state.sesiReady || !state.rosterReady || !state.labReady));
-
-  const error = dataSesuaiKey ? state.error : null;
+    (!error && (!state.sesiReady || !state.rosterReady || !state.labReady));
   const rawSesi = useMemo(
     () => (dataSesuaiKey ? state.sesiList : []),
     [dataSesuaiKey, state.sesiList]

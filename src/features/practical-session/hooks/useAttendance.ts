@@ -31,7 +31,10 @@ interface AttendanceState {
   dendaList: TagihanDenda[];
   dariCache: boolean;
   tertunda: boolean;
-  error: string | null;
+  presensiError: string | null;
+  izinError: string | null;
+  dendaError: string | null;
+  rosterError: string | null;
 }
 
 const STATE_AWAL: AttendanceState = {
@@ -46,7 +49,10 @@ const STATE_AWAL: AttendanceState = {
   dendaList: [],
   dariCache: false,
   tertunda: false,
-  error: null,
+  presensiError: null,
+  izinError: null,
+  dendaError: null,
+  rosterError: null,
 };
 
 /**
@@ -87,7 +93,7 @@ export function useAttendance(sesi: Sesi | null | undefined) {
           presensiList: list,
           dariCache: meta.dariCache,
           tertunda: meta.tertunda,
-          error: null,
+          presensiError: null,
         }));
       },
       onError: (pesan) => {
@@ -95,7 +101,7 @@ export function useAttendance(sesi: Sesi | null | undefined) {
         setState((prev) => ({
           ...buatBase(prev),
           presensiReady: true,
-          error: pesan,
+          presensiError: pesan,
         }));
       },
     });
@@ -107,6 +113,7 @@ export function useAttendance(sesi: Sesi | null | undefined) {
           ...buatBase(prev),
           izinReady: true,
           izinList: list,
+          izinError: null,
         }));
       },
       onError: (pesan) => {
@@ -114,7 +121,7 @@ export function useAttendance(sesi: Sesi | null | undefined) {
         setState((prev) => ({
           ...buatBase(prev),
           izinReady: true,
-          error: prev.error ?? pesan,
+          izinError: pesan,
         }));
       },
     });
@@ -126,6 +133,7 @@ export function useAttendance(sesi: Sesi | null | undefined) {
           ...buatBase(prev),
           dendaReady: true,
           dendaList: list,
+          dendaError: null,
         }));
       },
       onError: (pesan) => {
@@ -133,7 +141,7 @@ export function useAttendance(sesi: Sesi | null | undefined) {
         setState((prev) => ({
           ...buatBase(prev),
           dendaReady: true,
-          error: prev.error ?? pesan,
+          dendaError: pesan,
         }));
       },
     });
@@ -146,14 +154,18 @@ export function useAttendance(sesi: Sesi | null | undefined) {
               ...buatBase(prev),
               rosterReady: true,
               rosterList: list,
+              rosterError: null,
             }));
           },
           onError: (pesan) => {
             if (!aktif) return;
+            // Roster kelas bersifat pengayaan; bila gagal, tetap tampilkan data presensi & izin sesi.
+            console.warn('[useAttendance] Gagal memuat roster kelas:', pesan);
             setState((prev) => ({
               ...buatBase(prev),
               rosterReady: true,
-              error: prev.error ?? pesan,
+              rosterList: [],
+              rosterError: pesan,
             }));
           },
         })
@@ -169,10 +181,11 @@ export function useAttendance(sesi: Sesi | null | undefined) {
   }, [activeKey, kelas, labId, sesiId]);
 
   const sesuai = state.key === activeKey;
+  const error = sesuai ? (state.presensiError ?? state.izinError ?? state.dendaError) : null;
   const loading =
     !!sesiId &&
     (!sesuai ||
-      (!state.error &&
+      (!error &&
         (!state.presensiReady || !state.izinReady || !state.rosterReady || !state.dendaReady)));
 
   const rows: SessionAttendanceRow[] = useMemo(() => {
@@ -205,7 +218,7 @@ export function useAttendance(sesi: Sesi | null | undefined) {
     rows,
     summary,
     loading,
-    error: sesuai ? state.error : null,
+    error,
     dariCache: sesuai && state.dariCache,
     tertunda: sesuai && state.tertunda,
     ubahStatus,
