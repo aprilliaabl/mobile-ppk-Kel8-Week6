@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { useEffect, useSyncExternalStore } from 'react';
 import { COLLECTIONS, db, isFirebaseConfigured } from '../config/firebase';
+import { pesanFirestore } from './sesiFirestore';
 import type { DataLaboratorium, Laboratorium } from './types';
 
 let cacheLab: Laboratorium[] = [];
@@ -129,16 +130,57 @@ export async function ubahLaboratorium(id: string, data: Partial<DataLaboratoriu
   });
 }
 
+/** Batas aman operasi per writeBatch Firestore (maksimal resmi 500 operasi). */
+const MAKS_OPERASI_BATCH = 450;
+
 /** FR-01: hapus laboratorium beserta keanggotaannya. Ditolak bila masih ada sesi yang memakainya. */
 export async function hapusLaboratorium(id: string): Promise<void> {
   pastikanAktif();
-  const sesi = await getDocs(query(collection(db!, COLLECTIONS.SESI), where('laboratoriumId', '==', id), limit(1)));
-  if (!sesi.empty) throw new Error('Laboratorium masih dipakai oleh sesi praktikum. Hapus atau pindahkan sesinya dulu.');
-  const anggota = await getDocs(query(collection(db!, COLLECTIONS.ANGGOTA), where('laboratoriumId', '==', id)));
-  const batch = writeBatch(db!);
-  anggota.docs.forEach((d) => batch.delete(d.ref));
-  batch.delete(doc(db!, COLLECTIONS.LABORATORIUM, id));
-  await batch.commit();
+  const labId = id.trim();
+  if (!labId) throw new Error('ID laboratorium tidak valid.');
+
+  const firestore = db!;
+  try {
+    const sesi = await getDocs(
+      query(collection(firestore, COLLECTIONS.SESI), where('laboratoriumId', '==', labId), limit(1))
+    );
+    if (!sesi.empty) {
+      throw new Error(
+        'Laboratorium masih dipakai oleh sesi praktikum. Hapus atau pindahkan sesinya terlebih dahulu.'
+      );
+    }
+
+    const anggota = await getDocs(
+      query(collection(firestore, COLLECTIONS.ANGGOTA), where('laboratoriumId', '==', labId))
+    );
+    const anggotaRefs = anggota.docs.map((d) => d.ref);
+    const labRef = doc(firestore, COLLECTIONS.LABORATORIUM, labId);
+
+    if (anggotaRefs.length === 0) {
+      const batch = writeBatch(firestore);
+      batch.delete(labRef);
+      await batch.commit();
+      return;
+    }
+
+    for (let i = 0; i < anggotaRefs.length; i += MAKS_OPERASI_BATCH) {
+      const chunk = anggotaRefs.slice(i, i + MAKS_OPERASI_BATCH);
+      const isLastChunk = i + MAKS_OPERASI_BATCH >= anggotaRefs.length;
+      const batch = writeBatch(firestore);
+      for (const ref of chunk) {
+        batch.delete(ref);
+      }
+      if (isLastChunk) {
+        batch.delete(labRef);
+      }
+      await batch.commit();
+    }
+  } catch (err) {
+    if (err instanceof Error && !('code' in err)) {
+      throw err;
+    }
+    throw new Error(pesanFirestore(err));
+  }
 }
 
 function bersihkanLab<T extends object>(obj: T): T {
