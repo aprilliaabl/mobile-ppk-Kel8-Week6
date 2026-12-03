@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, useWindowDimensions, KeyboardTypeOptions, Pressable } from 'react-native';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
-import { DataSesi, Sesi } from '../constants/types';
+import { DropdownSelect } from './DropdownSelect';
+import { OPSI_KELAS } from '../constants/masterData';
+import { DataSesi, Laboratorium, Sesi } from '../constants/types';
 import { ErrorSesi, FormSesiValues, dariSesi, formKosong, keDataSesi, validasiSesi } from '../constants/validasiSesi';
 import { useLaboratoriumList } from '../constants/laboratoriumStore';
 import { W } from '../constants/warna';
@@ -12,11 +14,25 @@ interface Props {
   onClose: () => void;
   /** Jika diisi, form berada pada mode ubah. Jika kosong, mode tambah. */
   sesi?: Sesi;
+  /** Daftar laboratorium yang diizinkan untuk dipilih Asprak sesuai penugasannya (FR-11). */
+  allowedLaboratoriumList?: readonly Laboratorium[];
+  /** Fungsi penyedia opsi kelas berdasarkan laboratorium terpilih sesuai penugasan Asprak (FR-11). */
+  getKelasOptionsForLab?: (laboratoriumId?: string) => { value: string; label: string }[];
+  /** Peta jumlah peserta terdaftar otomatis per `${laboratoriumId}::${kelas}`. */
+  defaultPesertaPerKelas?: Readonly<Record<string, number>>;
   /** Dipanggil saat data valid. Lempar error agar pesan gagal tampil di form. */
   onSubmit: (data: DataSesi) => Promise<void>;
 }
 
-export function FormSesi({ visible, onClose, sesi, onSubmit }: Props) {
+export function FormSesi({
+  visible,
+  onClose,
+  sesi,
+  allowedLaboratoriumList,
+  getKelasOptionsForLab,
+  defaultPesertaPerKelas,
+  onSubmit,
+}: Props) {
   const { height } = useWindowDimensions();
   const [v, setV] = useState<FormSesiValues>(() => (sesi ? dariSesi(sesi) : formKosong()));
   const [err, setErr] = useState<ErrorSesi>({});
@@ -24,12 +40,22 @@ export function FormSesi({ visible, onClose, sesi, onSubmit }: Props) {
   const [gagal, setGagal] = useState<string | null>(null);
   const [wasVisible, setWasVisible] = useState(false);
 
-  const labList = useLaboratoriumList();
+  const semuaLabList = useLaboratoriumList();
+  const labList = allowedLaboratoriumList ?? semuaLabList;
 
   // Isi ulang form setiap kali dibuka
   if (visible && !wasVisible) {
     setWasVisible(true);
-    setV(sesi ? dariSesi(sesi) : formKosong());
+    const nilaiAwal = sesi ? dariSesi(sesi) : formKosong();
+    if (!sesi && !nilaiAwal.laboratoriumId && labList.length === 1) {
+      const labTunggal = labList[0];
+      nilaiAwal.laboratoriumId = labTunggal.id;
+      nilaiAwal.ruang = labTunggal.nama;
+      nilaiAwal.latitude = labTunggal.latitude;
+      nilaiAwal.longitude = labTunggal.longitude;
+      nilaiAwal.radius = labTunggal.radius ?? 25;
+    }
+    setV(nilaiAwal);
     setErr({});
     setGagal(null);
     setLoading(false);
@@ -38,21 +64,43 @@ export function FormSesi({ visible, onClose, sesi, onSubmit }: Props) {
   }
 
   const set = (k: keyof FormSesiValues) => (t: string) => {
-    setV((p) => ({ ...p, [k]: t }));
+    setV((p) => {
+      const next = { ...p, [k]: t };
+      if (
+        k === 'kelas' &&
+        !sesi &&
+        !p.jumlahPeserta.trim() &&
+        p.laboratoriumId &&
+        defaultPesertaPerKelas
+      ) {
+        const autoCount = defaultPesertaPerKelas[`${p.laboratoriumId}::${t.trim().toUpperCase()}`];
+        if (autoCount && autoCount > 0) {
+          next.jumlahPeserta = String(autoCount);
+        }
+      }
+      return next;
+    });
     if (err[k]) setErr((p) => ({ ...p, [k]: undefined }));
   };
 
   const pilihLab = (labId: string) => {
     const selected = labList.find((l) => l.id === labId);
     if (selected) {
-      setV((p) => ({
-        ...p,
-        laboratoriumId: selected.id,
-        ruang: selected.nama,
-        latitude: selected.latitude,
-        longitude: selected.longitude,
-        radius: selected.radius ?? 25,
-      }));
+      setV((p) => {
+        const autoCount =
+          !sesi && p.kelas && defaultPesertaPerKelas
+            ? defaultPesertaPerKelas[`${selected.id}::${p.kelas.trim().toUpperCase()}`]
+            : undefined;
+        return {
+          ...p,
+          laboratoriumId: selected.id,
+          ruang: selected.nama,
+          latitude: selected.latitude,
+          longitude: selected.longitude,
+          radius: selected.radius ?? 25,
+          ...(autoCount && !p.jumlahPeserta.trim() ? { jumlahPeserta: String(autoCount) } : {}),
+        };
+      });
       if (err.ruang) setErr((p) => ({ ...p, ruang: undefined }));
     }
   };
@@ -89,15 +137,34 @@ export function FormSesi({ visible, onClose, sesi, onSubmit }: Props) {
     </View>
   );
 
+  const opsiDasarKelas = getKelasOptionsForLab
+    ? (() => {
+        const terfilter = getKelasOptionsForLab(v.laboratoriumId);
+        return terfilter.length > 0 ? terfilter : OPSI_KELAS;
+      })()
+    : OPSI_KELAS;
+
+  const opsiKelas =
+    v.kelas && !opsiDasarKelas.some((o) => o.value === v.kelas)
+      ? [{ value: v.kelas, label: `${v.kelas} (tersimpan)` }, ...opsiDasarKelas]
+      : opsiDasarKelas;
+
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={sesi ? 'Ubah sesi praktikum' : 'Tambah sesi praktikum'}>
+    <BottomSheet visible={visible} onClose={onClose} title={sesi ? 'Ubah sesi praktikum' : 'Tambah sesi praktikum'} theme="light">
       <ScrollView style={{ maxHeight: height * 0.58 }} contentContainerStyle={{ gap: 14 }} keyboardShouldPersistTaps="handled">
         {Field({ k: 'nama', label: 'Nama praktikum', placeholder: 'Praktikum Basis Data' })}
 
-        <View style={styles.row}>
-          {Field({ k: 'kelas', label: 'Kelas', placeholder: 'IF-2B' })}
-          {Field({ k: 'jumlahPeserta', label: 'Jumlah peserta', placeholder: '24', keyboard: 'number-pad' })}
-        </View>
+        <DropdownSelect
+          label="Kelas"
+          value={v.kelas}
+          placeholder="Pilih kelas (mis. IF-A)"
+          options={opsiKelas}
+          onChange={set('kelas')}
+          error={err.kelas}
+          theme="light"
+        />
+
+        {Field({ k: 'jumlahPeserta', label: 'Jumlah peserta', placeholder: '24', keyboard: 'number-pad' })}
 
         {/* Pilihan Laboratorium Terintegrasi (FR-19) */}
         <View>

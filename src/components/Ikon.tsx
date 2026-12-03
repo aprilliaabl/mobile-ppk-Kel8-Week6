@@ -25,6 +25,21 @@ const MAP = {
   segarkan: { ios: 'arrow.clockwise', android: 'refresh' },
   lab: { ios: 'building.2.fill', android: 'domain' },
   peta: { ios: 'map.fill', android: 'map' },
+  email: { ios: 'envelope.fill', android: 'mail' },
+  mata: { ios: 'eye.fill', android: 'visibility' },
+  mataTutup: { ios: 'eye.slash.fill', android: 'visibility_off' },
+  orang: { ios: 'person.fill', android: 'person' },
+  kartu: { ios: 'person.text.rectangle.fill', android: 'badge' },
+  panahKanan: { ios: 'arrow.right', android: 'arrow_forward' },
+  kunciStaf: { ios: 'key.fill', android: 'vpn_key' },
+  beranda: { ios: 'house.fill', android: 'home' },
+  lonceng: { ios: 'bell.fill', android: 'notifications' },
+  perisai: { ios: 'checkmark.shield.fill', android: 'verified_user' },
+  kirim: { ios: 'paperplane.fill', android: 'send' },
+  expandKalender: { ios: 'line.3.horizontal.decrease', android: 'filter_list' },
+  plus: { ios: 'plus', android: 'add' },
+  sliders: { ios: 'slider.horizontal.3', android: 'tune' },
+  pembayaran: { ios: 'creditcard.fill', android: 'payments' },
 } as const;
 
 export type NamaIkon = keyof typeof MAP;

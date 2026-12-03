@@ -1,24 +1,20 @@
-import { Colors } from './theme';
-
-/** Palet hitam yang sama dengan Dashboard Asprak (Colors.dark + aksen yang dipakai di sana). */
-const d = Colors.dark;
-
+/** Palet editorial Prakto (warm alabaster, pure white cards, forest emerald accent). */
 export const W = {
-  bg: d.background, // #000000
-  card: d.backgroundElement, // #212225
-  cardAlt: d.backgroundSelected, // #2E3135
-  text: d.text,
-  sub: d.textSecondary,
-  line: 'rgba(150, 150, 150, 0.18)',
-  green: '#10B981',
-  greenSoft: 'rgba(16, 185, 129, 0.15)',
-  red: '#EF4444',
-  redSoft: 'rgba(239, 68, 68, 0.15)',
-  blue: '#3B82F6',
-  blueSoft: 'rgba(59, 130, 246, 0.15)',
-  amber: '#F59E0B',
-  graySoft: 'rgba(156, 163, 175, 0.15)',
-  gray: '#9CA3AF',
+  bg: '#F8FAF7',
+  card: '#FFFFFF',
+  cardAlt: '#EDF1EE',
+  text: '#141F1A',
+  sub: '#5A6660',
+  line: '#DCE3DE',
+  green: '#15803D',
+  greenSoft: '#E7F4EC',
+  red: '#DC2626',
+  redSoft: '#FEF2F2',
+  blue: '#144D37',
+  blueSoft: 'rgba(20, 77, 55, 0.10)',
+  amber: '#9A5B13',
+  graySoft: '#EDF1EE',
+  gray: '#5A6660',
 } as const;
 
 /** Lebar konten maksimum untuk laptop. HP dan tablet otomatis lebih sempit. */

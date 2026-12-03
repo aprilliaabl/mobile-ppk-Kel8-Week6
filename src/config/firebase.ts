@@ -98,4 +98,5 @@ export const COLLECTIONS = {
   CONFIG: 'config',
   NIM_INDEX: 'nimIndex',
   DENDA: 'denda',
+  RIWAYAT_PEMBAYARAN: 'riwayatPembayaran',
 } as const;

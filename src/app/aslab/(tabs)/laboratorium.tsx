@@ -1,7 +1,9 @@
-import { useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../../components/Button';
+import { ConfirmActionModal } from '../../../components/ConfirmActionModal';
+import { EmptyState } from '../../../components/EmptyState';
 import { FormLaboratorium } from '../../../components/FormLaboratorium';
 import { HeaderCard } from '../../../components/HeaderCard';
 import {
@@ -20,37 +22,46 @@ export function LaboratoriumPanel({ embedded = false }: { embedded?: boolean }) 
 
   const [formOpen, setFormOpen] = useState(false);
   const [selectedLab, setSelectedLab] = useState<Laboratorium | undefined>(undefined);
+  const [labToDelete, setLabToDelete] = useState<Laboratorium | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const handleTambah = () => {
+  const handleTambah = useCallback(() => {
     setSelectedLab(undefined);
     setFormOpen(true);
-  };
+  }, []);
 
-  const handleEdit = (lab: Laboratorium) => {
+  const handleEdit = useCallback((lab: Laboratorium) => {
     setSelectedLab(lab);
     setFormOpen(true);
-  };
+  }, []);
 
-  const handleHapus = (lab: Laboratorium) => {
-    Alert.alert(
-      'Hapus Laboratorium',
-      `Yakin ingin menghapus ${lab.nama} (${lab.kode})? Data yang terhubung mungkin akan terpengaruh.`,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Hapus',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await hapusLaboratorium(lab.id);
-            } catch (err) {
-              Alert.alert('Gagal Menghapus', (err as Error).message);
-            }
-          },
-        },
-      ]
-    );
-  };
+  const handleMintaHapus = useCallback((lab: Laboratorium) => {
+    setDeleteError(null);
+    setLabToDelete(lab);
+  }, []);
+
+  const handleTutupKonfirmasi = useCallback(() => {
+    if (deleting) return;
+    setLabToDelete(null);
+    setDeleteError(null);
+  }, [deleting]);
+
+  const handleKonfirmasiHapus = useCallback(async () => {
+    if (!labToDelete || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await hapusLaboratorium(labToDelete.id);
+      setLabToDelete(null);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Gagal menghapus laboratorium. Silakan coba lagi.'
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }, [deleting, labToDelete]);
 
   const handleSubmit = async (data: DataLaboratorium) => {
     if (selectedLab) {
@@ -65,7 +76,7 @@ export function LaboratoriumPanel({ embedded = false }: { embedded?: boolean }) 
       <FlatList
         data={labList}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 114 }]}
         ListHeaderComponent={
           <HeaderCard
             badge="MASTER DATA"
@@ -114,15 +125,30 @@ export function LaboratoriumPanel({ embedded = false }: { embedded?: boolean }) 
             {!!item.deskripsi && <Text style={styles.deskripsi}>{item.deskripsi}</Text>}
 
             <View style={styles.actionRow}>
-              <Pressable style={styles.editBtn} onPress={() => handleEdit(item)}>
+              <Pressable
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.editBtn, pressed && styles.btnPressed]}
+                onPress={() => handleEdit(item)}
+              >
                 <Text style={styles.editBtnText}>Ubah</Text>
               </Pressable>
-              <Pressable style={styles.deleteBtn} onPress={() => handleHapus(item)}>
+              <Pressable
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.deleteBtn, pressed && styles.btnPressed]}
+                onPress={() => handleMintaHapus(item)}
+              >
                 <Text style={styles.deleteBtnText}>Hapus</Text>
               </Pressable>
             </View>
           </View>
         )}
+        ListEmptyComponent={
+          <EmptyState
+            ikon="lab"
+            judul="Belum ada laboratorium"
+            deskripsi="Tambahkan laboratorium baru untuk mengatur koordinat geofence dan ruang praktikum."
+          />
+        }
       />
 
       <FormLaboratorium
@@ -130,6 +156,24 @@ export function LaboratoriumPanel({ embedded = false }: { embedded?: boolean }) 
         laboratorium={selectedLab}
         onClose={() => setFormOpen(false)}
         onSubmit={handleSubmit}
+      />
+
+      <ConfirmActionModal
+        visible={!!labToDelete}
+        onClose={handleTutupKonfirmasi}
+        onConfirm={handleKonfirmasiHapus}
+        ikon="peringatan"
+        tone="danger"
+        title="Hapus Laboratorium?"
+        message={
+          labToDelete
+            ? `Apakah kamu yakin ingin menghapus laboratorium ${labToDelete.nama} (${labToDelete.kode})? Seluruh data keanggotaan pada laboratorium ini akan ikut terhapus dan tindakan ini tidak dapat dibatalkan.`
+            : ''
+        }
+        confirmLabel="Ya, Hapus Lab"
+        cancelLabel="Batal"
+        loading={deleting}
+        errorMessage={deleteError}
       />
     </View>
   );
@@ -200,10 +244,11 @@ const styles = StyleSheet.create({
   deleteBtn: {
     paddingVertical: 6,
     paddingHorizontal: 14,
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    backgroundColor: W.redSoft,
     borderRadius: 8,
   },
   deleteBtnText: { color: W.red, fontSize: 13, fontWeight: '700' },
+  btnPressed: { opacity: 0.75 },
 });
 
 

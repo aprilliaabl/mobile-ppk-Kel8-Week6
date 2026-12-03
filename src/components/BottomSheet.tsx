@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PRAKTO } from './AuthShell';
 import { W } from '../constants/warna';
 
 interface Props {
@@ -8,12 +9,13 @@ interface Props {
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  theme?: 'dark' | 'light';
 }
 
 const native = Platform.OS !== 'web';
 
 /** Panel yang naik dari bawah layar, dipakai untuk form dan konfirmasi. */
-export function BottomSheet({ visible, onClose, title, children }: Props) {
+export function BottomSheet({ visible, onClose, title, children, theme = 'dark' }: Props) {
   const insets = useSafeAreaInsets();
   const [anim] = useState(() => new Animated.Value(0));
   const [mounted, setMounted] = useState(visible);
@@ -34,20 +36,33 @@ export function BottomSheet({ visible, onClose, title, children }: Props) {
 
   if (!mounted) return null;
 
+  const isLight = theme === 'light';
+
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.root}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: anim }]}>
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            styles.backdrop,
+            isLight && { backgroundColor: 'rgba(20, 31, 26, 0.45)' },
+            { opacity: anim },
+          ]}
+        >
           <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Tutup" />
         </Animated.View>
         <Animated.View
           style={[
             styles.sheet,
-            { paddingBottom: insets.bottom + 20, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [420, 0] }) }] },
+            isLight && { backgroundColor: PRAKTO.card, borderColor: PRAKTO.border },
+            {
+              paddingBottom: insets.bottom + 20,
+              transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [420, 0] }) }],
+            },
           ]}
         >
-          <View style={styles.handle} />
-          <Text style={styles.title}>{title}</Text>
+          <View style={[styles.handle, isLight && { backgroundColor: '#D5DDD8' }]} />
+          <Text style={[styles.title, isLight && { color: PRAKTO.text }]}>{title}</Text>
           {children}
         </Animated.View>
       </KeyboardAvoidingView>

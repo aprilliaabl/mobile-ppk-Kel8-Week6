@@ -229,16 +229,21 @@ export function getRekapSesi(sesiId: string, role: Role = "asprak"): BarisRekap[
   const batas = mulai.getHours() * 60 + mulai.getMinutes() + GRACE_BAWAAN_MENIT;
   return presensiStore
     .filter((p) => p.sesiId === sesiId)
-    .map((p, i) => ({
-      id: p.id ?? `n-${sesiId}-${i}`,
-      nama: p.namaPraktikan,
-      nim: p.nimPraktikan ?? "-",
-      waktu: p.waktuKehadiran,
-      status:
+    .map((p, i) => {
+      const isTerlambat =
         typeof p.terlambat === "boolean"
-          ? p.terlambat ? "TERLAMBAT" : "TEPAT_WAKTU"
-          : menitDariWaktu(p.waktuKehadiran) <= batas ? "TEPAT_WAKTU" : "TERLAMBAT",
-    }));
+          ? p.terlambat
+          : menitDariWaktu(p.waktuKehadiran) > batas;
+      return {
+        id: p.id ?? `n-${sesiId}-${i}`,
+        nama: p.namaPraktikan,
+        nim: p.nimPraktikan ?? "-",
+        waktu: p.waktuKehadiran,
+        status: isTerlambat ? "TERLAMBAT" : "TEPAT_WAKTU",
+        menitKeterlambatan: isTerlambat ? (p.menitTerlambat ?? 0) : 0,
+        tagihanDendaId: p.tagihanDendaId,
+      };
+    });
 }
 
 /** FR-08: hook real-time rekap kehadiran satu sesi (Firestore onSnapshot). */

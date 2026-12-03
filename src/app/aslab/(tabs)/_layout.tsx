@@ -1,25 +1,29 @@
 import { Tabs } from 'expo-router/js-tabs';
-import { Ikon } from '../../../components/Ikon';
-import { W } from '../../../constants/warna';
+import { PRAKTO } from '../../../components/AuthShell';
+import { PraktoTabBar, type PraktoTabItem } from '../../../components/PraktoTabBar';
 
-/** Navigasi khusus Aslab: pengelolaan laboratorium dan distribusi anggota. */
+const TAB_CONFIG: Record<string, PraktoTabItem> = {
+  dashboard: { label: 'Home', ikon: 'beranda' },
+  kelola: { label: 'Kelola', ikon: 'sliders' },
+  peta: { label: 'Peta', ikon: 'peta' },
+  akun: { label: 'Profil', ikon: 'akun' },
+};
+
+/** Empat tab Aslab dengan floating pill navbar (Home, Kelola, Peta, Profil). Sub-rute laboratorium & distribusi tetap dapat dibuka langsung. */
 export default function AslabTabs() {
   return (
     <Tabs
       backBehavior="history"
+      tabBar={(props) => <PraktoTabBar {...props} tabs={TAB_CONFIG} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: W.blue,
-        tabBarInactiveTintColor: W.sub,
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
-        tabBarStyle: { backgroundColor: W.card, borderTopColor: W.line },
-        sceneStyle: { backgroundColor: W.bg },
+        sceneStyle: { backgroundColor: PRAKTO.bg },
       }}
     >
-      <Tabs.Screen name="dashboard" options={{ title: 'Beranda', tabBarIcon: ({ color }) => <Ikon nama="dashboard" color={color} size={24} /> }} />
-      <Tabs.Screen name="kelola" options={{ title: 'Kelola', tabBarIcon: ({ color }) => <Ikon nama="lab" color={color} size={24} /> }} />
-      <Tabs.Screen name="akun" options={{ title: 'Akun', tabBarIcon: ({ color }) => <Ikon nama="akun" color={color} size={24} /> }} />
-      <Tabs.Screen name="peta" options={{ href: null }} />
+      <Tabs.Screen name="dashboard" options={{ title: 'Home' }} />
+      <Tabs.Screen name="kelola" options={{ title: 'Kelola' }} />
+      <Tabs.Screen name="peta" options={{ title: 'Peta' }} />
+      <Tabs.Screen name="akun" options={{ title: 'Profil' }} />
       <Tabs.Screen name="laboratorium" options={{ href: null }} />
       <Tabs.Screen name="distribusi" options={{ href: null }} />
     </Tabs>

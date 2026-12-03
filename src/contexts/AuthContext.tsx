@@ -19,6 +19,7 @@ import {
 
 import { auth, COLLECTIONS, db } from '../config/firebase';
 import { hapusCacheSesi } from '../constants/cacheSesi';
+import { bersihkanTagihanLokal } from '../constants/dendaStore';
 import { bersihkanIzinLokal } from '../constants/izinStore';
 import { bersihkanPresensiLokal } from '../constants/presensiStore';
 import type { Anggota } from '../constants/types';
@@ -68,14 +69,19 @@ export function bacaRoles(data: Record<string, unknown>): UserRole[] {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [pilihan, setPilihan] = useState<UserRole | null>(null);
-  const [keanggotaan, setKeanggotaan] = useState<Anggota[]>([]);
+  const [loading, setLoading] = useState(() => Boolean(auth && db));
+  const [pilihanState, setPilihanState] = useState<{ uid: string; role: UserRole | null }>({
+    uid: '',
+    role: null,
+  });
+  const [keanggotaanState, setKeanggotaanState] = useState<{ uid: string; list: Anggota[] }>({
+    uid: '',
+    list: [],
+  });
 
   // Pantau status login dan profil.
   useEffect(() => {
     if (!auth || !db) {
-      setLoading(false);
       return;
     }
     const firebaseAuth = auth;
@@ -90,7 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!user) {
         if (mounted) {
           setCurrentUser(null);
-          setKeanggotaan([]);
+          setKeanggotaanState({ uid: '', list: [] });
           setLoading(false);
         }
         return;
@@ -146,13 +152,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const uid = currentUser?.uid;
   useEffect(() => {
     if (!uid) {
-      setPilihan(null);
       return;
     }
     let batal = false;
     AsyncStorage.getItem(`${KUNCI_ROLE}.${uid}`)
       .then((v) => {
-        if (!batal && (v === 'aslab' || v === 'asprak' || v === 'praktikan')) setPilihan(v);
+        if (!batal && (v === 'aslab' || v === 'asprak' || v === 'praktikan')) {
+          setPilihanState({ uid, role: v });
+        }
       })
       .catch(() => {});
     return () => {
@@ -163,15 +170,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Pantau keanggotaan laboratorium milik pengguna.
   useEffect(() => {
     if (!uid || !db) {
-      setKeanggotaan([]);
       return;
     }
     const q = query(collection(db, COLLECTIONS.ANGGOTA), where('userId', '==', uid));
     return onSnapshot(
       q,
       (snap) =>
-        setKeanggotaan(
-          snap.docs.map((d) => {
+        setKeanggotaanState({
+          uid,
+          list: snap.docs.map((d) => {
             const x = d.data();
             return {
               id: d.id,
@@ -182,11 +189,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               kelas: String(x.kelas ?? ''),
               role: x.role === 'aslab' ? 'aslab' : x.role === 'asprak' ? 'asprak' : 'praktikan',
             } as Anggota;
-          })
-        ),
+          }),
+        }),
       (e) => console.warn('[AuthContext] Gagal memantau keanggotaan:', e)
     );
   }, [uid]);
+
+  const pilihan = uid && pilihanState.uid === uid ? pilihanState.role : null;
+  const keanggotaan = useMemo(
+    () => (uid && keanggotaanState.uid === uid ? keanggotaanState.list : []),
+    [uid, keanggotaanState]
+  );
 
   const activeRole: UserRole | null = useMemo(() => {
     if (!currentUser) return null;
@@ -196,7 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setActiveRole = useCallback(
     (role: UserRole | null) => {
-      setPilihan(role);
+      setPilihanState({ uid: uid ?? '', role });
       if (uid) {
         const kunci = `${KUNCI_ROLE}.${uid}`;
         (role ? AsyncStorage.setItem(kunci, role) : AsyncStorage.removeItem(kunci)).catch(() => {});
@@ -219,8 +232,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await hapusCacheSesi();
       bersihkanPresensiLokal();
       bersihkanIzinLokal();
-      setPilihan(null);
-      setKeanggotaan([]);
+      bersihkanTagihanLokal();
+      setPilihanState({ uid: '', role: null });
+      setKeanggotaanState({ uid: '', list: [] });
     }
   }, []);
 

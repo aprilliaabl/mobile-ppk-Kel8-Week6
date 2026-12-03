@@ -1,13 +1,16 @@
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '../../../components/BottomSheet';
 import { Button } from '../../../components/Button';
+import { DropdownSelect } from '../../../components/DropdownSelect';
 import { EmptyState } from '../../../components/EmptyState';
 import { HeaderCard, StatBox } from '../../../components/HeaderCard';
 import { LoadingState } from '../../../components/StateView';
 import { unduhTemplat, pilihFileCSV } from '../../../constants/csvFile';
+import { OPSI_KELAS } from '../../../constants/masterData';
 import {
   bacaBarisImpor,
   buatLabBulk,
@@ -25,7 +28,6 @@ import {
   type ProfilUser,
 } from '../../../constants/laboratoriumDistribution';
 import { useLaboratoriumList } from '../../../constants/laboratoriumStore';
-import { OPSI_KELAS } from '../../../constants/masterData';
 import type { Anggota, Laboratorium, Role } from '../../../constants/types';
 import { MAX_W, W } from '../../../constants/warna';
 import { useSemuaAnggota } from '../../../hooks/use-anggota';
@@ -57,8 +59,21 @@ export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
   }, []);
 
   useEffect(() => {
-    void muatUser();
-  }, [muatUser]);
+    let aktif = true;
+    muatSemuaUser()
+      .then((list) => {
+        if (!aktif) return;
+        setUsers(list);
+        setErrUsers(null);
+      })
+      .catch((e) => {
+        if (!aktif) return;
+        setErrUsers(pesanGalat(e));
+      });
+    return () => {
+      aktif = false;
+    };
+  }, []);
 
   const jmlPraktikan = anggota.filter((a) => a.role === 'praktikan').length;
   const jmlAsprak = anggota.filter((a) => a.role === 'asprak').length;
@@ -66,7 +81,13 @@ export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: W.bg }}
-      contentContainerStyle={[styles.scroll, { paddingTop: embedded ? 8 : insets.top + 16, paddingBottom: insets.bottom + 28 }]}
+      contentContainerStyle={[
+        styles.scroll,
+        {
+          paddingTop: embedded ? 8 : insets.top + 16,
+          paddingBottom: insets.bottom + 114,
+        },
+      ]}
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.inner}>
@@ -98,7 +119,11 @@ export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
         {!!errUsers && (
           <View style={styles.peringatan}>
             <Text style={styles.peringatanText}>{errUsers}</Text>
-            <Button label="Muat ulang daftar akun" variant="outline" onPress={() => void muatUser()} />
+            <Button
+              label="Muat ulang daftar akun"
+              variant="outline"
+              onPress={() => void muatUser()}
+            />
           </View>
         )}
 
@@ -110,7 +135,10 @@ export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
               deskripsi="Buat laboratorium dulu di tab Lab, atau impor laboratorium lewat tab Impor CSV."
             />
             {mode === 'anggota' && (
-              <Button label="Impor laboratorium dari CSV" onPress={() => setMode('impor')} />
+              <Button
+                label="Impor laboratorium dari CSV"
+                onPress={() => setMode('impor')}
+              />
             )}
           </View>
         ) : null}
@@ -126,7 +154,12 @@ export function DistribusiPanel({ embedded = false }: { embedded?: boolean }) {
             <PanelAnggota labs={labs} anggota={anggota} users={users} />
           )
         ) : (
-          <PanelImpor labs={labs} anggota={anggota} users={users} onSelesai={muatUser} />
+          <PanelImpor
+            labs={labs}
+            anggota={anggota}
+            users={users}
+            onSelesai={muatUser}
+          />
         )}
       </View>
     </ScrollView>
@@ -155,11 +188,21 @@ function PanelAnggota({
   const [pesan, setPesan] = useState<string | null>(null);
 
   const q = cari.trim().toLowerCase();
+
   const tampil = useMemo(
     () =>
       anggota
-        .filter((a) => (labId === 'semua' || a.laboratoriumId === labId) && (role === 'semua' || a.role === role))
-        .filter((a) => !q || a.nama.toLowerCase().includes(q) || a.nim.toLowerCase().includes(q))
+        .filter(
+          (a) =>
+            (labId === 'semua' || a.laboratoriumId === labId) &&
+            (role === 'semua' || a.role === role)
+        )
+        .filter(
+          (a) =>
+            !q ||
+            a.nama.toLowerCase().includes(q) ||
+            a.nim.toLowerCase().includes(q)
+        )
         .sort((a, b) => a.nama.localeCompare(b.nama)),
     [anggota, labId, role, q]
   );
@@ -167,7 +210,10 @@ function PanelAnggota({
   const opsiFilterLab = useMemo(
     () => [
       { value: 'semua', label: 'Semua Laboratorium' },
-      ...labs.map((l) => ({ value: l.id, label: l.kode ? `${l.kode} — ${l.nama}` : l.nama })),
+      ...labs.map((l) => ({
+        value: l.id,
+        label: l.kode ? `${l.kode} — ${l.nama}` : l.nama,
+      })),
     ],
     [labs]
   );
@@ -187,9 +233,15 @@ function PanelAnggota({
       <View style={styles.rowBetween}>
         <View style={{ flex: 1 }}>
           <Text style={styles.judul}>Daftar Anggota</Text>
-          <Text style={styles.sub}>{tampil.length} dari {anggota.length} anggota</Text>
+          <Text style={styles.sub}>
+            {tampil.length} dari {anggota.length} anggota
+          </Text>
         </View>
-        <Button label="+ Tambah" onPress={() => setTambahOpen(true)} disabled={labs.length === 0} />
+        <Button
+          label="+ Tambah"
+          onPress={() => setTambahOpen(true)}
+          disabled={labs.length === 0}
+        />
       </View>
 
       <TextInput
@@ -228,11 +280,15 @@ function PanelAnggota({
           {tampil.map((a) => {
             const lab = labs.find((l) => l.id === a.laboratoriumId);
             const isAsprak = a.role === 'asprak';
+
             return (
               <Pressable
                 key={a.id}
                 onPress={() => setSelected(a)}
-                style={({ pressed }) => [styles.memberRow, pressed && { opacity: 0.7 }]}
+                style={({ pressed }) => [
+                  styles.memberRow,
+                  pressed && { opacity: 0.7 },
+                ]}
               >
                 <View style={{ flex: 1, gap: 3 }}>
                   <View style={styles.memberHeader}>
@@ -242,7 +298,11 @@ function PanelAnggota({
                     <View
                       style={[
                         styles.roleBadge,
-                        { backgroundColor: isAsprak ? W.blueSoft : `${W.green}18` },
+                        {
+                          backgroundColor: isAsprak
+                            ? W.blueSoft
+                            : `${W.green}18`,
+                        },
                       ]}
                     >
                       <Text
@@ -258,7 +318,8 @@ function PanelAnggota({
 
                   <Text style={styles.memberMeta} numberOfLines={1}>
                     {a.nim}
-                    {a.kelas ? ` • ${a.kelas}` : ''} • {lab?.kode || lab?.nama || a.laboratoriumId}
+                    {a.kelas ? ` • ${a.kelas}` : ''} •{' '}
+                    {lab?.kode || lab?.nama || a.laboratoriumId}
                   </Text>
                 </View>
 
@@ -269,7 +330,6 @@ function PanelAnggota({
         </View>
       )}
 
-      {/* BottomSheet Detail & Aksi Anggota (Ubah/Pindah & Hapus) */}
       <BottomSheet
         visible={!!selected}
         onClose={() => setSelected(null)}
@@ -286,7 +346,9 @@ function PanelAnggota({
                 {selected.kelas ? ` • Kelas ${selected.kelas}` : ''}
               </Text>
               <Text style={styles.detailMeta}>
-                Lab: {labs.find((l) => l.id === selected.laboratoriumId)?.nama ?? selected.laboratoriumId}
+                Lab:{' '}
+                {labs.find((l) => l.id === selected.laboratoriumId)?.nama ??
+                  selected.laboratoriumId}
               </Text>
             </View>
 
@@ -303,7 +365,11 @@ function PanelAnggota({
               variant="outline"
               onPress={() => void keluarkan(selected)}
             />
-            <Button label="Tutup" variant="ghost" onPress={() => setSelected(null)} />
+            <Button
+              label="Tutup"
+              variant="ghost"
+              onPress={() => setSelected(null)}
+            />
           </View>
         )}
       </BottomSheet>
@@ -315,7 +381,13 @@ function PanelAnggota({
         anggota={anggota}
         users={users}
       />
-      <FormPindah anggota={pindah} onClose={() => setPindah(null)} labs={labs} semua={anggota} />
+
+      <FormPindah
+        anggota={pindah}
+        onClose={() => setPindah(null)}
+        labs={labs}
+        semua={anggota}
+      />
     </View>
   );
 }
@@ -335,13 +407,16 @@ function FormTambah({
 }) {
   const [cari, setCari] = useState('');
   const [user, setUser] = useState<ProfilUser | null>(null);
-  const [labId, setLabId] = useState('');
+  const [labId, setLabId] = useState(labs[0]?.id ?? '');
   const [role, setRole] = useState<Role>('praktikan');
   const [kelas, setKelas] = useState('');
   const [galat, setGalat] = useState<string | null>(null);
   const [proses, setProses] = useState(false);
+  const [wasVisible, setWasVisible] = useState(visible);
 
-  useEffect(() => {
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+
     if (visible) {
       setCari('');
       setUser(null);
@@ -350,29 +425,34 @@ function FormTambah({
       setKelas('');
       setGalat(null);
     }
-  }, [visible, labs]);
+  }
 
   const q = cari.trim().toLowerCase();
+
   const hasil =
     q.length < 2 || user
       ? []
-      : users.filter((u) => u.nim.toLowerCase().includes(q) || u.nama.toLowerCase().includes(q)).slice(0, 5);
-
-  const opsiLab = useMemo(
-    () => labs.map((l) => ({ value: l.id, label: l.kode ? `${l.kode} — ${l.nama}` : l.nama })),
-    [labs]
-  );
+      : users
+          .filter(
+            (u) =>
+              u.nim.toLowerCase().includes(q) ||
+              u.nama.toLowerCase().includes(q)
+          )
+          .slice(0, 5);
 
   const simpan = async () => {
     const lab = labs.find((l) => l.id === labId);
+
     if (!user) return setGalat('Pilih akun terlebih dahulu.');
     if (!lab) return setGalat('Pilih laboratorium.');
+
     if (role === 'praktikan' && !kelas.trim()) {
       return setGalat('Kelas wajib diisi untuk praktikan.');
     }
 
     setProses(true);
     setGalat(null);
+
     try {
       await tambahAnggota({ user, lab, role, kelas }, anggota);
       onClose();
@@ -384,8 +464,17 @@ function FormTambah({
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} title="Tambah anggota">
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 520 }} contentContainerStyle={{ gap: 12 }}>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title="Tambah anggota"
+      theme="light"
+    >
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        style={{ maxHeight: 520 }}
+        contentContainerStyle={{ gap: 12 }}
+      >
         <View style={{ gap: 6 }}>
           <Text style={styles.label}>Cari akun (NIM atau nama)</Text>
           <TextInput
@@ -421,7 +510,9 @@ function FormTambah({
           )}
 
           {q.length >= 2 && hasil.length === 0 && !user && (
-            <Text style={styles.sub}>Tidak ada akun yang cocok. Pastikan yang bersangkutan sudah mendaftar.</Text>
+            <Text style={styles.sub}>
+              Tidak ada akun yang cocok. Pastikan yang bersangkutan sudah mendaftar.
+            </Text>
           )}
         </View>
 
@@ -433,11 +524,24 @@ function FormTambah({
           </View>
         </View>
 
-        <Text style={styles.label}>Kelas {role === 'praktikan' ? '(wajib)' : '(opsional)'}</Text>
-        <TextInput value={kelas} onChangeText={setKelas} placeholder="IF-2B" placeholderTextColor={W.sub} style={styles.input} autoCapitalize="characters" />
+        <DropdownSelect
+          label={`Kelas ${role === 'praktikan' ? '(wajib)' : '(opsional)'}`}
+          value={kelas}
+          placeholder="Pilih kelas IF-..."
+          options={OPSI_KELAS}
+          onChange={setKelas}
+          allowClear={role !== 'praktikan'}
+          clearLabel="Kosongkan kelas"
+          theme="light"
+        />
 
         {!!galat && <Text style={styles.galat}>{galat}</Text>}
-        <Button label={proses ? 'Menyimpan...' : 'Simpan'} onPress={simpan} disabled={proses} />
+
+        <Button
+          label={proses ? 'Menyimpan...' : 'Simpan'}
+          onPress={simpan}
+          disabled={proses}
+        />
         <Button label="Batal" variant="ghost" onPress={onClose} />
       </ScrollView>
     </BottomSheet>
@@ -456,32 +560,36 @@ function FormPindah({
   semua: Anggota[];
 }) {
   const [tujuan, setTujuan] = useState('');
-  const [kelas, setKelas] = useState('');
+  const [kelas, setKelas] = useState(anggota?.kelas ?? '');
   const [galat, setGalat] = useState<string | null>(null);
   const [proses, setProses] = useState(false);
+  const [prevAnggota, setPrevAnggota] = useState<Anggota | null>(anggota);
 
-  useEffect(() => {
+  if (anggota !== prevAnggota) {
+    setPrevAnggota(anggota);
+
     if (anggota) {
       setTujuan(anggota.laboratoriumId);
       setKelas(anggota.kelas);
       setGalat(null);
     }
-  }, [anggota]);
+  }
 
-  const opsiLabTujuan = useMemo(
-    () =>
-      labs.map((l) => ({
-        value: l.id,
-        label: l.kode ? `${l.kode} — ${l.nama}` : l.nama,
-      })),
-    [labs]
-  );
+  const opsiKelasPindah =
+    kelas && !OPSI_KELAS.some((o) => o.value === kelas)
+      ? [{ value: kelas, label: `${kelas} (tersimpan)` }, ...OPSI_KELAS]
+      : OPSI_KELAS;
 
   const simpan = async () => {
     const lab = labs.find((l) => l.id === tujuan);
-    if (!anggota || !lab) return setGalat('Pilih laboratorium tujuan.');
+
+    if (!anggota || !lab) {
+      return setGalat('Pilih laboratorium tujuan.');
+    }
+
     setProses(true);
     setGalat(null);
+
     try {
       await pindahkanAnggota(anggota, lab, kelas, semua);
       onClose();
@@ -493,15 +601,45 @@ function FormPindah({
   };
 
   return (
-    <BottomSheet visible={!!anggota} onClose={onClose} title={`Pindahkan ${anggota?.nama ?? ''}`}>
+    <BottomSheet
+      visible={!!anggota}
+      onClose={onClose}
+      title={`Pindahkan ${anggota?.nama ?? ''}`}
+      theme="light"
+    >
       <Text style={styles.label}>Laboratorium tujuan</Text>
+
       <View style={styles.chips}>
-        {labs.filter((l) => l.id !== anggota?.laboratoriumId).map((l) => <Chip key={l.id} label={l.kode || l.nama} aktif={tujuan === l.id} onPress={() => setTujuan(l.id)} />)}
+        {labs
+          .filter((l) => l.id !== anggota?.laboratoriumId)
+          .map((l) => (
+            <Chip
+              key={l.id}
+              label={l.kode || l.nama}
+              aktif={tujuan === l.id}
+              onPress={() => setTujuan(l.id)}
+            />
+          ))}
       </View>
-      <Text style={styles.label}>Kelas di laboratorium tujuan</Text>
-      <TextInput value={kelas} onChangeText={setKelas} placeholder="IF-2B" placeholderTextColor={W.sub} style={styles.input} autoCapitalize="characters" />
+
+      <DropdownSelect
+        label="Kelas di laboratorium tujuan"
+        value={kelas}
+        placeholder="Pilih kelas IF-..."
+        options={opsiKelasPindah}
+        onChange={setKelas}
+        allowClear={anggota?.role !== 'praktikan'}
+        clearLabel="Kosongkan kelas"
+        theme="light"
+      />
+
       {!!galat && <Text style={styles.galat}>{galat}</Text>}
-      <Button label={proses ? 'Memindahkan...' : 'Pindahkan'} onPress={simpan} disabled={proses} />
+
+      <Button
+        label={proses ? 'Memindahkan...' : 'Pindahkan'}
+        onPress={simpan}
+        disabled={proses}
+      />
       <Button label="Batal" variant="ghost" onPress={onClose} />
     </BottomSheet>
   );
@@ -528,7 +666,10 @@ function PanelImpor({
   const [hasil, setHasil] = useState<HasilBaris[] | null>(null);
   const [proses, setProses] = useState(false);
 
-  const konteks = useMemo(() => ({ labs, anggota, users }), [labs, anggota, users]);
+  const konteks = useMemo(
+    () => ({ labs, anggota, users }),
+    [labs, anggota, users]
+  );
 
   const ganti = (j: JenisImpor) => {
     setJenis(j);
@@ -541,6 +682,7 @@ function PanelImpor({
 
   const unduh = async () => {
     setGalat(null);
+
     try {
       await unduhTemplat(jenis);
     } catch (e) {
@@ -551,9 +693,11 @@ function PanelImpor({
   const pilih = async () => {
     setGalat(null);
     setHasil(null);
+
     try {
       const f = await pilihFileCSV();
       if (!f) return;
+
       const baris = bacaBarisImpor(f.isi, jenis);
       setRows(validasiSemua(baris, jenis, konteks));
       setFilterImpor('semua');
@@ -567,40 +711,90 @@ function PanelImpor({
 
   const ubahStatus = (id: string, status: ImportRow['status']) =>
     setRows((cur) =>
-      cur.map((r) => (r.id === id && (status !== 'accepted' || r.errors.length === 0) ? { ...r, status } : r))
+      cur.map((r) =>
+        r.id === id && (status !== 'accepted' || r.errors.length === 0)
+          ? { ...r, status }
+          : r
+      )
     );
 
   const simpanEdit = (baru: ImportRow) => {
     setRows((cur) =>
-      validasiSemua(cur.map((r) => (r.id === baru.id ? { ...baru, status: 'review' } : r)), jenis, konteks)
+      validasiSemua(
+        cur.map((r) =>
+          r.id === baru.id ? { ...baru, status: 'review' } : r
+        ),
+        jenis,
+        konteks
+      )
     );
     setEdit(null);
   };
 
   const terimaSemuaValid = () =>
-    setRows((cur) => cur.map((r) => (r.status === 'review' && r.errors.length === 0 ? { ...r, status: 'accepted' } : r)));
+    setRows((cur) =>
+      cur.map((r) =>
+        r.status === 'review' && r.errors.length === 0
+          ? { ...r, status: 'accepted' }
+          : r
+      )
+    );
 
   const tolakSemuaError = () =>
-    setRows((cur) => cur.map((r) => (r.errors.length > 0 && r.status !== 'rejected' ? { ...r, status: 'rejected' } : r)));
+    setRows((cur) =>
+      cur.map((r) =>
+        r.errors.length > 0 && r.status !== 'rejected'
+          ? { ...r, status: 'rejected' }
+          : r
+      )
+    );
 
-  const diterima = rows.filter((r) => r.status === 'accepted' && r.errors.length === 0).length;
-  const bermasalah = rows.filter((r) => r.errors.length > 0 && r.status !== 'rejected').length;
+  const diterima = rows.filter(
+    (r) => r.status === 'accepted' && r.errors.length === 0
+  ).length;
+
+  const bermasalah = rows.filter(
+    (r) => r.errors.length > 0 && r.status !== 'rejected'
+  ).length;
 
   const rowsTampil = useMemo(() => {
-    if (filterImpor === 'diterima') return rows.filter((r) => r.status === 'accepted');
-    if (filterImpor === 'bermasalah') return rows.filter((r) => r.errors.length > 0 && r.status !== 'rejected');
+    if (filterImpor === 'diterima') {
+      return rows.filter((r) => r.status === 'accepted');
+    }
+
+    if (filterImpor === 'bermasalah') {
+      return rows.filter(
+        (r) => r.errors.length > 0 && r.status !== 'rejected'
+      );
+    }
+
     return rows;
   }, [rows, filterImpor]);
 
   const simpan = async () => {
     setGalat(null);
     setProses(true);
+
     try {
       const h =
-        jenis === 'laboratorium' ? await buatLabBulk(rows, mataKuliah) : await tambahAnggotaBulk(rows, jenis, konteks);
+        jenis === 'laboratorium'
+          ? await buatLabBulk(rows, mataKuliah)
+          : await tambahAnggotaBulk(rows, jenis, konteks);
+
       setHasil(h);
-      const berhasil = new Set(h.filter((x) => x.ok).map((x) => x.rowId));
-      setRows((cur) => validasiSemua(cur.filter((r) => !berhasil.has(r.id)), jenis, konteks));
+
+      const berhasil = new Set(
+        h.filter((x) => x.ok).map((x) => x.rowId)
+      );
+
+      setRows((cur) =>
+        validasiSemua(
+          cur.filter((r) => !berhasil.has(r.id)),
+          jenis,
+          konteks
+        )
+      );
+
       onSelesai();
     } catch (e) {
       setGalat(pesanGalat(e));
@@ -618,7 +812,13 @@ function PanelImpor({
 
       <View style={styles.segmentWrapCompact}>
         {JENIS.map((j) => (
-          <SegmentButton key={j.key} label={j.label} aktif={jenis === j.key} onPress={() => ganti(j.key)} compact />
+          <SegmentButton
+            key={j.key}
+            label={j.label}
+            aktif={jenis === j.key}
+            onPress={() => ganti(j.key)}
+            compact
+          />
         ))}
       </View>
 
@@ -630,7 +830,9 @@ function PanelImpor({
 
       {jenis === 'laboratorium' && (
         <View style={{ gap: 6 }}>
-          <Text style={styles.label}>Mata kuliah (berlaku untuk semua lab di file)</Text>
+          <Text style={styles.label}>
+            Mata kuliah (berlaku untuk semua lab di file)
+          </Text>
           <TextInput
             value={mataKuliah}
             onChangeText={setMataKuliah}
@@ -641,7 +843,11 @@ function PanelImpor({
         </View>
       )}
 
-      <Button label={namaFile ? `File: ${namaFile} (ganti)` : 'Pilih file CSV'} onPress={() => void pilih()} />
+      <Button
+        label={namaFile ? `File: ${namaFile} (ganti)` : 'Pilih file CSV'}
+        onPress={() => void pilih()}
+      />
+
       {!!galat && <Text style={styles.galat}>{galat}</Text>}
 
       {rows.length > 0 && (
@@ -681,10 +887,17 @@ function PanelImpor({
             label={proses ? 'Menyimpan...' : `Simpan ${diterima} baris yang diterima`}
             variant="success"
             onPress={() => void simpan()}
-            disabled={proses || diterima === 0 || (jenis === 'laboratorium' && !mataKuliah.trim())}
+            disabled={
+              proses ||
+              diterima === 0 ||
+              (jenis === 'laboratorium' && !mataKuliah.trim())
+            }
           />
+
           {jenis === 'laboratorium' && !mataKuliah.trim() && (
-            <Text style={styles.sub}>Isi mata kuliah terlebih dahulu untuk menyimpan.</Text>
+            <Text style={styles.sub}>
+              Isi mata kuliah terlebih dahulu untuk menyimpan.
+            </Text>
           )}
         </>
       )}
@@ -695,6 +908,7 @@ function PanelImpor({
           <Text style={[styles.sub, { color: W.green, fontWeight: '700' }]}>
             {hasil.filter((h) => h.ok).length} baris berhasil disimpan
           </Text>
+
           {hasil
             .filter((h) => !h.ok)
             .map((h) => (
@@ -705,7 +919,12 @@ function PanelImpor({
         </View>
       )}
 
-      <FormEditBaris row={edit} jenis={jenis} onClose={() => setEdit(null)} onSimpan={simpanEdit} />
+      <FormEditBaris
+        row={edit}
+        jenis={jenis}
+        onClose={() => setEdit(null)}
+        onSimpan={simpanEdit}
+      />
     </View>
   );
 }
@@ -729,24 +948,30 @@ function KartuBaris({
     row.status === 'accepted'
       ? W.green
       : row.status === 'rejected'
-      ? W.red
-      : row.errors.length > 0
-      ? W.amber
-      : W.blue;
+        ? W.red
+        : row.errors.length > 0
+          ? W.amber
+          : W.blue;
+
   const label =
     row.status === 'accepted'
       ? 'DITERIMA'
       : row.status === 'rejected'
-      ? 'DITOLAK'
-      : row.errors.length > 0
-      ? 'ERROR'
-      : 'TINJAU';
+        ? 'DITOLAK'
+        : row.errors.length > 0
+          ? 'ERROR'
+          : 'TINJAU';
+
   const utama =
     jenis === 'laboratorium'
       ? `${row.values.kode || '(kode kosong)'} • ${row.values.nama || '-'}`
       : `${row.values.nim || '(NIM kosong)'} • ${row.values.nama || '-'}`;
+
   const ringkas = KOLOM[jenis]
-    .filter((k) => !['kode', 'nim', 'nama'].includes(k.key) && row.values[k.key])
+    .filter(
+      (k) =>
+        !['kode', 'nim', 'nama'].includes(k.key) && row.values[k.key]
+    )
     .map((k) => `${k.label}: ${row.values[k.key]}`)
     .join(' • ');
 
@@ -756,7 +981,9 @@ function KartuBaris({
         <Text style={[styles.memberName, { flex: 1 }]} numberOfLines={1}>
           #{row.rowNumber} {utama}
         </Text>
-        <Text style={[styles.badge, { color: warna, backgroundColor: `${warna}20` }]}>{label}</Text>
+        <Text style={[styles.badge, { color: warna, backgroundColor: `${warna}20` }]}>
+          {label}
+        </Text>
       </View>
 
       {!!ringkas && (
@@ -770,6 +997,7 @@ function KartuBaris({
           • {e}
         </Text>
       ))}
+
       {row.warnings.map((e) => (
         <Text key={e} style={styles.peringatanKecil}>
           • {e}
@@ -779,10 +1007,18 @@ function KartuBaris({
       <View style={styles.importActions}>
         <MiniTombol label="Edit" onPress={onEdit} />
         {row.status !== 'accepted' && (
-          <MiniTombol label="Terima" disabled={row.errors.length > 0} onPress={onTerima} />
+          <MiniTombol
+            label="Terima"
+            disabled={row.errors.length > 0}
+            onPress={onTerima}
+          />
         )}
-        {row.status !== 'rejected' && <MiniTombol label="Tolak" bahaya onPress={onTolak} />}
-        {row.status !== 'review' && <MiniTombol label="Tinjau" onPress={onTinjau} />}
+        {row.status !== 'rejected' && (
+          <MiniTombol label="Tolak" bahaya onPress={onTolak} />
+        )}
+        {row.status !== 'review' && (
+          <MiniTombol label="Tinjau" onPress={onTinjau} />
+        )}
       </View>
     </View>
   );
@@ -800,13 +1036,27 @@ function FormEditBaris({
   onSimpan: (r: ImportRow) => void;
 }) {
   const [nilai, setNilai] = useState<Record<string, string>>({});
+
   useEffect(() => {
-    if (row) setNilai({ ...row.values });
+    if (row) {
+      setNilai({ ...row.values });
+    } else {
+      setNilai({});
+    }
   }, [row]);
 
   return (
-    <BottomSheet visible={!!row} onClose={onClose} title={row ? `Edit baris ${row.rowNumber}` : 'Edit baris'}>
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 10 }}>
+    <BottomSheet
+      visible={!!row}
+      onClose={onClose}
+      title={row ? `Edit baris ${row.rowNumber}` : 'Edit baris'}
+      theme="light"
+    >
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        style={{ maxHeight: 460 }}
+        contentContainerStyle={{ gap: 10 }}
+      >
         {KOLOM[jenis].map((k) => (
           <View key={k.key} style={{ gap: 4 }}>
             <Text style={styles.label}>
@@ -815,14 +1065,22 @@ function FormEditBaris({
             </Text>
             <TextInput
               value={nilai[k.key] ?? ''}
-              onChangeText={(t) => setNilai((p) => ({ ...p, [k.key]: t }))}
+              onChangeText={(t) =>
+                setNilai((p) => ({ ...p, [k.key]: t }))
+              }
               placeholderTextColor={W.sub}
               style={styles.inputCompact}
               autoCapitalize="none"
             />
           </View>
         ))}
-        <Button label="Simpan perubahan" onPress={() => row && onSimpan({ ...row, values: nilai })} />
+
+        <Button
+          label="Simpan perubahan"
+          onPress={() =>
+            row && onSimpan({ ...row, values: nilai })
+          }
+        />
         <Button label="Batal" variant="ghost" onPress={onClose} />
       </ScrollView>
     </BottomSheet>
@@ -880,13 +1138,20 @@ function MiniTombol({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      style={[styles.mini, bahaya && { backgroundColor: W.redSoft }, disabled && { opacity: 0.4 }]}
+      style={[
+        styles.mini,
+        bahaya && { backgroundColor: W.redSoft },
+        disabled && { opacity: 0.4 },
+      ]}
     >
-      <Text style={[styles.miniText, bahaya && { color: W.red }]}>{label}</Text>
+      <Text style={[styles.miniText, bahaya && { color: W.red }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
+// Pastikan komponen Chip diimpor atau didefinisikan sesuai implementasi proyek.
 const styles = StyleSheet.create({
   scroll: { paddingHorizontal: 16, flexGrow: 1 },
   inner: { width: '100%', maxWidth: MAX_W, alignSelf: 'center', gap: 14 },
@@ -899,12 +1164,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: W.line,
   },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
   judul: { fontSize: 16, fontWeight: '800', color: W.text },
   sub: { fontSize: 12, color: W.sub, lineHeight: 17 },
   label: { fontSize: 13, fontWeight: '700', color: W.text },
-
-  // Segmented control
   segmentWrap: {
     flexDirection: 'row',
     backgroundColor: W.cardAlt,
@@ -933,8 +1201,6 @@ const styles = StyleSheet.create({
   segmentBtnAktif: { backgroundColor: W.blue },
   segmentText: { fontSize: 13, fontWeight: '700', color: W.sub },
   segmentTextAktif: { color: '#FFFFFF' },
-
-  // Inputs
   inputCompact: {
     backgroundColor: W.bg,
     borderWidth: 1,
@@ -945,8 +1211,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: W.text,
   },
-
-  // Clean Member List
   listWrap: { gap: 8 },
   memberRow: {
     flexDirection: 'row',
@@ -966,8 +1230,6 @@ const styles = StyleSheet.create({
   roleBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 },
   roleBadgeText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.4 },
   chevron: { fontSize: 20, fontWeight: '600', color: W.sub, paddingLeft: 4 },
-
-  // Detail Box in BottomSheet
   detailBox: {
     backgroundColor: W.bg,
     borderRadius: 12,
@@ -978,8 +1240,6 @@ const styles = StyleSheet.create({
   },
   detailNama: { fontSize: 16, fontWeight: '800', color: W.text, marginBottom: 2 },
   detailMeta: { fontSize: 13, color: W.sub, lineHeight: 19 },
-
-  // Search dropdown in Modal
   dropdownResult: {
     borderWidth: 1,
     borderColor: W.line,
@@ -993,8 +1253,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: W.line,
   },
-
-  // Compact Import Row
   importRow: {
     backgroundColor: W.bg,
     borderRadius: 12,
@@ -1004,16 +1262,43 @@ const styles = StyleSheet.create({
     borderColor: W.line,
     borderLeftWidth: 4,
   },
-  importActions: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 2 },
+  importActions: {
+    flexDirection: 'row',
+    gap: 6,
+    flexWrap: 'wrap',
+    marginTop: 2,
+  },
   chipsHorizontal: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
-
-  mini: { backgroundColor: W.blueSoft, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  mini: {
+    backgroundColor: W.blueSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
   miniText: { fontSize: 11, fontWeight: '800', color: W.blue },
-  badge: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, overflow: 'hidden' },
+  badge: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
+    overflow: 'hidden',
+  },
   galat: { fontSize: 12, color: W.red, fontWeight: '600', lineHeight: 16 },
   peringatanKecil: { fontSize: 12, color: W.amber, lineHeight: 16 },
   info: { fontSize: 13, color: W.green, fontWeight: '600' },
-  peringatan: { backgroundColor: 'rgba(245, 158, 11, 0.15)', borderRadius: 14, padding: 14, gap: 10 },
-  peringatanText: { fontSize: 13, color: W.amber, fontWeight: '600', lineHeight: 18 },
+  peringatan: {
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
+  peringatanText: {
+    fontSize: 13,
+    color: W.amber,
+    fontWeight: '600',
+    lineHeight: 18,
+  },
   hasil: { backgroundColor: W.cardAlt, borderRadius: 14, padding: 14, gap: 6 },
 });

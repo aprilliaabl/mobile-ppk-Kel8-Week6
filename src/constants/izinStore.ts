@@ -206,22 +206,15 @@ export async function prosesKeputusanIzin(params: {
 
   inFlightIzin.add(izinId);
   try {
-    const diprosesPada = new Date().toISOString();
-    const diprosesOleh = asprak.nama;
-
-    const firestoreDb = db;
-    await runTransaction(firestoreDb, async (tx) => {
-      const izinRef = doc(firestoreDb, COLLECTIONS.IZIN, izinId);
-      const snap = await tx.get(izinRef);
-      if (!snap.exists()) throw new Error('NOT_FOUND');
-      if (snap.data()?.status !== 'pending') throw new Error('ALREADY_PROCESSED');
-      tx.update(izinRef, {
-        status: keputusan,
-        diprosesOleh,
-        diprosesPada,
-        diprosesOlehId: asprak.id,
-        updatedAt: serverTimestamp(),
-      });
+    const { prosesPengajuanIzinAtomik } = await import(
+      '../features/practical-session/services/sessionAttendanceService'
+    );
+    const { diprosesOleh, diprosesPada } = await prosesPengajuanIzinAtomik({
+      izinId,
+      sesiId: target.sesiId,
+      praktikanId: target.praktikanId,
+      keputusan,
+      asprak,
     });
 
     const updated: PengajuanIzin = {
@@ -233,28 +226,12 @@ export async function prosesKeputusanIzin(params: {
     izinStore[idx] = updated;
     emitIzin();
 
-    // FR-16: Permission & Fine Exemption
-    // Jika izin disetujui Asprak, bebaskan denda praktikan untuk sesi tersebut (excused absence)
-    if (keputusan === 'disetujui') {
-      try {
-        const { bebaskanDendaKarenaIzin } = await import('./dendaStore');
-        await bebaskanDendaKarenaIzin(target.sesiId, target.praktikanId);
-      } catch (dendaErr) {
-        console.warn('[Izin] Gagal membebaskan denda izin disetujui:', dendaErr);
-      }
-    }
-
     return { ok: true, data: updated };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '';
-    if (msg === 'ALREADY_PROCESSED') {
-      return {
-        ok: false,
-        error: 'Pengajuan izin ini sudah diproses sebelumnya dan tidak dapat diubah lagi.',
-      };
-    }
-    if (msg === 'NOT_FOUND') return { ok: false, error: 'Data pengajuan izin tidak ditemukan di server.' };
-    return { ok: false, error: 'Gagal menyimpan keputusan izin ke server.' };
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Gagal menyimpan keputusan izin ke server.',
+    };
   } finally {
     inFlightIzin.delete(izinId);
   }
@@ -336,6 +313,16 @@ export function getRiwayatIzinPraktikan(
   return izinStore.filter((item) => item.praktikanId === praktikanId);
 }
 
+function apakahIzinSama(a: PengajuanIzin, b: PengajuanIzin): boolean {
+  return (
+    a.id === b.id &&
+    a.status === b.status &&
+    a.alasan === b.alasan &&
+    (a.diprosesOleh ?? '') === (b.diprosesOleh ?? '') &&
+    (a.diprosesPada ?? '') === (b.diprosesPada ?? '')
+  );
+}
+
 export function useIzinSesiPraktikan(
   sesiId: string | undefined,
   praktikanId: string | undefined
@@ -349,16 +336,22 @@ export function useIzinSesiPraktikan(
     const unsubscribe = onSnapshot(
       ref,
       (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data() as PengajuanIzin;
         const idx = izinStore.findIndex((item) => item.id === docId);
-        const merged: PengajuanIzin = { ...data, id: docId };
+        if (!snap.exists()) {
+          if (idx !== -1) {
+            izinStore.splice(idx, 1);
+            emitIzin();
+          }
+          return;
+        }
+        const merged: PengajuanIzin = { ...(snap.data() as PengajuanIzin), id: docId };
         if (idx === -1) {
           izinStore.unshift(merged);
-        } else {
+          emitIzin();
+        } else if (!apakahIzinSama(izinStore[idx], merged)) {
           izinStore[idx] = merged;
+          emitIzin();
         }
-        emitIzin();
       },
       (err) => {
         console.warn('[Firestore] Listener status izin sesi praktikan error:', err);
@@ -377,7 +370,7 @@ export function useIzinSesiPraktikan(
 }
 
 /**
- * FR-14: Hook real-time bagi praktikan untuk memantau seluruh pengajuan izin miliknya sendiri.
+ * FR-14 & FR-13: Hook real-time bagi praktikan untuk memantau seluruh pengajuan izin miliknya sendiri.
  * Memfilter query berdasarkan `praktikanId` sehingga permintaan praktikan lain tidak pernah terekspos.
  */
 export function useRiwayatIzinPraktikan(praktikanId: string): PengajuanIzin[] {
@@ -394,19 +387,26 @@ export function useRiwayatIzinPraktikan(praktikanId: string): PengajuanIzin[] {
       (snap) => {
         let changed = false;
         snap.docChanges().forEach((change) => {
-          if (change.type === 'added' || change.type === 'modified') {
-            const data = change.doc.data() as PengajuanIzin;
-            if (data.praktikanId !== praktikanId) return;
-            const docId = change.doc.id || buatIdIzin(data.sesiId, data.praktikanId);
-            const idx = izinStore.findIndex((item) => item.id === docId);
-            const merged: PengajuanIzin = { ...data, id: docId };
-            if (idx === -1) {
-              izinStore.unshift(merged);
-              changed = true;
-            } else {
-              izinStore[idx] = merged;
+          const data = change.doc.data() as PengajuanIzin;
+          const docId = change.doc.id || buatIdIzin(data.sesiId, data.praktikanId);
+          const idx = izinStore.findIndex((item) => item.id === docId);
+
+          if (change.type === 'removed') {
+            if (idx !== -1) {
+              izinStore.splice(idx, 1);
               changed = true;
             }
+            return;
+          }
+
+          if (data.praktikanId !== praktikanId) return;
+          const merged: PengajuanIzin = { ...data, id: docId };
+          if (idx === -1) {
+            izinStore.unshift(merged);
+            changed = true;
+          } else if (!apakahIzinSama(izinStore[idx], merged)) {
+            izinStore[idx] = merged;
+            changed = true;
           }
         });
         if (changed) emitIzin();

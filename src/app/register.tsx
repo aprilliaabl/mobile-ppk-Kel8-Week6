@@ -1,22 +1,25 @@
-import { Link, Redirect, router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import {
   createUserWithEmailAndPassword,
   deleteUser,
   signOut,
 } from 'firebase/auth';
-import {
-  doc,
-  serverTimestamp,
-  writeBatch,
-} from 'firebase/firestore';
+import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { AuthShell, FieldInput, KotakGalat, PilihanChip } from '../components/AuthShell';
-import { Button } from '../components/Button';
+import {
+  AuthPrimaryButton,
+  AuthShell,
+  FieldInput,
+  KotakGalat,
+  PRAKTO,
+  PilihanChip,
+} from '../components/AuthShell';
+import { DropdownSelect } from '../components/DropdownSelect';
 import { auth, COLLECTIONS, db, isFirebaseConfigured } from '../config/firebase';
+import { OPSI_KELAS } from '../constants/masterData';
 import { pesanAuth } from '../constants/pesanAuth';
-import { W } from '../constants/warna';
 import { useAuth, type UserRole } from '../contexts/AuthContext';
 
 type Errors = Partial<
@@ -27,8 +30,7 @@ type Errors = Partial<
  * Kunci dokumen indeks NIM.
  * Huruf dibuat lowercase dan "/" diganti "-" agar aman sebagai ID dokumen.
  */
-const kunciNim = (nim: string) =>
-  nim.trim().toLowerCase().replace(/\//g, '-');
+const kunciNim = (nim: string) => nim.trim().toLowerCase().replace(/\//g, '-');
 
 export default function Register() {
   const { currentUser } = useAuth();
@@ -45,37 +47,33 @@ export default function Register() {
 
   const [err, setErr] = useState<Errors>({});
   const [galat, setGalat] = useState<string | null>(null);
-
   const [loading, setLoading] = useState(false);
-
-  /*
-   * Dipakai agar user yang baru selesai mendaftar
-   * tidak langsung diarahkan ke halaman utama.
-   */
   const [sedangMendaftar, setSedangMendaftar] = useState(false);
 
-  /*
-   * Jika user memang sudah login lalu membuka halaman register,
-   * arahkan kembali ke halaman utama.
-   *
-   * Tetapi ketika proses registrasi sedang berlangsung,
-   * jangan melakukan redirect otomatis.
-   */
   if (currentUser && !sedangMendaftar && !loading) {
     return <Redirect href="/" />;
   }
 
-  const togglePeran = (p: UserRole) => {
-    setPeran((cur) =>
-      cur.includes(p)
-        ? cur.filter((x) => x !== p)
-        : [...cur, p]
-    );
+  const clearErr = (k: keyof Errors) => {
+    if (err[k]) setErr((p) => ({ ...p, [k]: undefined }));
+    if (galat) setGalat(null);
   };
+
+  const togglePeran = (p: UserRole) => {
+    setPeran((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
+    clearErr('peran');
+  };
+
+  // Validasi real-time kecocokan Ulangi Kata Sandi dengan Kata Sandi.
+  const konfirmasiMismatch = konfirmasi.length > 0 && konfirmasi !== password;
+  const konfirmasiCocok =
+    konfirmasi.length > 0 && password.length >= 6 && konfirmasi === password;
+  const errorKonfirmasi =
+    err.konfirmasi ??
+    (konfirmasiMismatch ? 'Konfirmasi kata sandi tidak cocok.' : undefined);
 
   const validasi = (): Errors => {
     const e: Errors = {};
-
     const emailNormal = email.trim().toLowerCase();
 
     if (nama.trim().length < 3) {
@@ -86,44 +84,29 @@ export default function Register() {
       e.nim = 'NIM tidak valid (5-24 karakter, tanpa spasi).';
     }
 
-    /*
-     * Email TIDAK dibatasi harus @students.undip.ac.id.
-     * Yang dicek hanya format email umum.
-     */
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormal)) {
       e.email = 'Format email tidak valid.';
     }
 
     if (password.length < 6) {
-      e.password = 'Password minimal 6 karakter.';
+      e.password = 'Kata sandi minimal 6 karakter.';
     }
 
-    if (konfirmasi !== password) {
-      e.konfirmasi = 'Konfirmasi password tidak sama.';
+    if (!konfirmasi) {
+      e.konfirmasi = 'Ulangi kata sandi wajib diisi.';
+    } else if (konfirmasi !== password) {
+      e.konfirmasi = 'Konfirmasi kata sandi tidak cocok.';
     }
 
     if (peran.length === 0) {
       e.peran = 'Pilih minimal satu peran.';
     }
 
-    /*
-     * Aslab dan Asprak tidak boleh dipilih bersamaan.
-     * Praktikan boleh tetap dipilih bersama salah satunya.
-     */
-    if (
-      peran.includes('aslab') &&
-      peran.includes('asprak')
-    ) {
+    if (peran.includes('aslab') && peran.includes('asprak')) {
       e.peran = 'Pilih salah satu role staf: Aslab atau Asprak.';
     }
 
-    /*
-     * Role staf membutuhkan kode verifikasi.
-     */
-    if (
-      (peran.includes('aslab') || peran.includes('asprak')) &&
-      !kode.trim()
-    ) {
+    if ((peran.includes('aslab') || peran.includes('asprak')) && !kode.trim()) {
       e.kode = 'Kode verifikasi staf wajib diisi.';
     }
 
@@ -132,13 +115,10 @@ export default function Register() {
 
   const daftar = async () => {
     const e = validasi();
-
     setErr(e);
     setGalat(null);
 
-    if (Object.keys(e).length > 0) {
-      return;
-    }
+    if (Object.keys(e).length > 0) return;
 
     if (!isFirebaseConfigured || !auth || !db) {
       setGalat('Firebase belum dikonfigurasi. Periksa file .env.');
@@ -149,126 +129,46 @@ export default function Register() {
     setSedangMendaftar(true);
 
     const firestore = db;
-
-    let dibuat: Awaited<
-      ReturnType<typeof createUserWithEmailAndPassword>
-    >['user'] | null = null;
+    let dibuat: Awaited<ReturnType<typeof createUserWithEmailAndPassword>>['user'] | null =
+      null;
 
     try {
       const emailNormal = email.trim().toLowerCase();
       const nimNormal = nim.trim();
 
-      /*
-       * 1. Membuat akun Firebase Authentication.
-       *
-       * Firebase akan otomatis membuat user menjadi authenticated.
-       * Karena itu setelah proses Firestore selesai kita akan signOut
-       * agar user tetap harus login melalui halaman login.
-       */
-      const cred = await createUserWithEmailAndPassword(
-        auth,
-        emailNormal,
-        password
-      );
-
+      const cred = await createUserWithEmailAndPassword(auth, emailNormal, password);
       dibuat = cred.user;
 
-      /*
-       * 2. Buat batch untuk:
-       *    - nimIndex/{nim}
-       *    - users/{uid}
-       *
-       * Keduanya harus berhasil bersama-sama.
-       */
       const batch = writeBatch(firestore);
 
-      /*
-       * Indeks NIM.
-       * Digunakan untuk mencegah satu NIM dipakai lebih dari satu akun.
-       */
-      batch.set(
-        doc(
-          firestore,
-          COLLECTIONS.NIM_INDEX,
-          kunciNim(nimNormal)
-        ),
-        {
-          uid: cred.user.uid,
-          nim: nimNormal,
-          createdAt: serverTimestamp(),
-        }
-      );
+      batch.set(doc(firestore, COLLECTIONS.NIM_INDEX, kunciNim(nimNormal)), {
+        uid: cred.user.uid,
+        nim: nimNormal,
+        createdAt: serverTimestamp(),
+      });
 
-      /*
-       * Profil user.
-       */
-      batch.set(
-        doc(
-          firestore,
-          COLLECTIONS.USERS,
-          cred.user.uid
-        ),
-        {
-          uid: cred.user.uid,
-          nama: nama.trim(),
-          nim: nimNormal,
-          email: emailNormal,
+      batch.set(doc(firestore, COLLECTIONS.USERS, cred.user.uid), {
+        uid: cred.user.uid,
+        nama: nama.trim(),
+        nim: nimNormal,
+        email: emailNormal,
+        ...(kelas.trim() ? { kelas: kelas.trim().toUpperCase() } : {}),
+        roles: peran,
+        accountStatus: 'active',
+        ...(peran.includes('aslab') ? { kodeAslab: kode.trim() } : {}),
+        ...(peran.includes('asprak') ? { kodeAsprak: kode.trim() } : {}),
+        createdAt: serverTimestamp(),
+      });
 
-          ...(kelas.trim()
-            ? {
-                kelas: kelas.trim().toUpperCase(),
-              }
-            : {}),
-
-          roles: peran,
-
-          accountStatus: 'active',
-
-          ...(peran.includes('aslab')
-            ? {
-                kodeAslab: kode.trim(),
-              }
-            : {}),
-
-          ...(peran.includes('asprak')
-            ? {
-                kodeAsprak: kode.trim(),
-              }
-            : {}),
-
-          createdAt: serverTimestamp(),
-        }
-      );
-
-      /*
-       * 3. Simpan kedua dokumen.
-       */
       await batch.commit();
-
-      /*
-       * 4. Registrasi BERHASIL.
-       *
-       * Jangan biarkan Firebase tetap login otomatis.
-       * User harus masuk melalui halaman Login.
-       */
       await signOut(auth);
 
       setSedangMendaftar(false);
       setLoading(false);
-
-      /*
-       * 5. Arahkan ke halaman login.
-       */
       router.replace('/login');
-
-      return;
     } catch (error) {
       console.error('Registration error:', error);
 
-      /*
-       * Kalau Authentication berhasil tetapi Firestore gagal,
-       * hapus kembali akun Authentication yang baru dibuat.
-       */
       if (dibuat) {
         try {
           await deleteUser(dibuat);
@@ -280,12 +180,8 @@ export default function Register() {
       setSedangMendaftar(false);
 
       const code =
-        typeof error === 'object' &&
-        error &&
-        'code' in error
-          ? String(
-              (error as { code: unknown }).code
-            )
+        typeof error === 'object' && error && 'code' in error
+          ? String((error as { code: unknown }).code)
           : '';
 
       if (code.includes('permission-denied')) {
@@ -303,13 +199,11 @@ export default function Register() {
           );
         }
       } else if (code.includes('email-already-in-use')) {
-        setGalat(
-          'Email tersebut sudah memiliki akun. Silakan masuk melalui halaman Login.'
-        );
+        setGalat('Email tersebut sudah memiliki akun. Silakan masuk melalui tab Masuk.');
       } else if (code.includes('invalid-email')) {
         setGalat('Format email tidak valid.');
       } else if (code.includes('weak-password')) {
-        setGalat('Password terlalu lemah. Gunakan minimal 6 karakter.');
+        setGalat('Kata sandi terlalu lemah. Gunakan minimal 6 karakter.');
       } else {
         setGalat(pesanAuth(error));
       }
@@ -320,66 +214,14 @@ export default function Register() {
 
   return (
     <AuthShell
-      judul="Buat Akun"
-      subjudul="Satu akun untuk semua praktikum kamu"
+      mode="register"
+      judul="Buat akun praktikum"
+      subjudul="Satu akun untuk jadwal, presensi, izin, dan tagihan praktikum."
     >
       {!!galat && <KotakGalat pesan={galat} />}
 
-      <FieldInput
-        label="Nama Lengkap"
-        value={nama}
-        onChangeText={setNama}
-        placeholder="Nama sesuai KRS"
-        autoCapitalize="words"
-        error={err.nama}
-        editable={!loading}
-      />
-
-      <FieldInput
-        label="NIM"
-        value={nim}
-        onChangeText={setNim}
-        placeholder="24060123140001"
-        error={err.nim}
-        editable={!loading}
-        hint="NIM dipakai aslab untuk memasukkanmu ke laboratorium."
-      />
-
-      <FieldInput
-        label="Email"
-        value={email}
-        onChangeText={setEmail}
-        placeholder="nama@email.com"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        error={err.email}
-        editable={!loading}
-        hint="Gunakan email yang aktif. Tidak harus @students.undip.ac.id."
-      />
-
-      <FieldInput
-        label="Password"
-        value={password}
-        onChangeText={setPassword}
-        placeholder="Minimal 6 karakter"
-        secure
-        error={err.password}
-        editable={!loading}
-      />
-
-      <FieldInput
-        label="Ulangi Password"
-        value={konfirmasi}
-        onChangeText={setKonfirmasi}
-        placeholder="Ketik ulang password"
-        secure
-        error={err.konfirmasi}
-        editable={!loading}
-      />
-
-      <View style={{ gap: 8 }}>
-        <Text style={styles.label}>Peran</Text>
-
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>PERAN PENGGUNA</Text>
         <View style={styles.chips}>
           <PilihanChip
             label="Praktikan"
@@ -387,14 +229,12 @@ export default function Register() {
             onPress={() => togglePeran('praktikan')}
             disabled={loading}
           />
-
           <PilihanChip
             label="Asprak"
             aktif={peran.includes('asprak')}
             onPress={() => togglePeran('asprak')}
             disabled={loading}
           />
-
           <PilihanChip
             label="Aslab"
             aktif={peran.includes('aslab')}
@@ -402,111 +242,152 @@ export default function Register() {
             disabled={loading}
           />
         </View>
-
-        {!!err.peran && (
-          <Text style={styles.error}>
-            {err.peran}
-          </Text>
-        )}
-
+        {!!err.peran && <Text style={styles.error}>{err.peran}</Text>}
         <Text style={styles.hint}>
-          Pilih role sesuai kewenangan akun. Role Aslab dan
-          Asprak membutuhkan kode verifikasi.
+          Pilih role sesuai kewenangan akun. Role Aslab dan Asprak membutuhkan kode verifikasi.
         </Text>
       </View>
 
+      <FieldInput
+        label="Nama Lengkap"
+        value={nama}
+        onChangeText={(t) => {
+          setNama(t);
+          clearErr('nama');
+        }}
+        placeholder="Nama sesuai KRS"
+        autoCapitalize="words"
+        leadingIcon="orang"
+        error={err.nama}
+        editable={!loading}
+      />
+
+      <FieldInput
+        label="NIM"
+        value={nim}
+        onChangeText={(t) => {
+          setNim(t);
+          clearErr('nim');
+        }}
+        placeholder="24060123140001"
+        leadingIcon="kartu"
+        error={err.nim}
+        editable={!loading}
+        hint="NIM dipakai aslab untuk memasukkanmu ke laboratorium."
+      />
+
+      <FieldInput
+        label="Email Kampus / Aktif"
+        value={email}
+        onChangeText={(t) => {
+          setEmail(t);
+          clearErr('email');
+        }}
+        placeholder="nama@students.undip.ac.id"
+        keyboardType="email-address"
+        leadingIcon="email"
+        error={err.email}
+        editable={!loading}
+        hint="Gunakan email yang aktif. Tidak harus @students.undip.ac.id."
+      />
+
+      <FieldInput
+        label="Kata Sandi"
+        value={password}
+        onChangeText={(t) => {
+          setPassword(t);
+          clearErr('password');
+          clearErr('konfirmasi');
+        }}
+        placeholder="Minimal 6 karakter"
+        secure
+        leadingIcon="kunci"
+        error={err.password}
+        hint={
+          password.length > 0 && password.length < 6
+            ? `Kurang ${6 - password.length} karakter lagi.`
+            : undefined
+        }
+        editable={!loading}
+      />
+
+      <FieldInput
+        label="Ulangi Kata Sandi"
+        value={konfirmasi}
+        onChangeText={(t) => {
+          setKonfirmasi(t);
+          clearErr('konfirmasi');
+        }}
+        placeholder="Ketik ulang kata sandi"
+        secure
+        leadingIcon="kunci"
+        error={errorKonfirmasi}
+        successMessage={konfirmasiCocok ? 'Kata sandi cocok.' : undefined}
+        editable={!loading}
+      />
+
       {peran.includes('praktikan') && (
-        <FieldInput
+        <DropdownSelect
+          theme="light"
           label="Kelas (opsional)"
           value={kelas}
-          onChangeText={setKelas}
-          placeholder="IF-2B"
-          autoCapitalize="characters"
-          editable={!loading}
+          placeholder="Pilih kelas (mis. IF-A)"
+          options={OPSI_KELAS}
+          onChange={setKelas}
+          allowClear
+          clearLabel="Kosongkan kelas"
+          disabled={loading}
           hint="Bisa dikosongkan; aslab dapat mengisinya saat distribusi laboratorium."
         />
       )}
 
-      {(peran.includes('aslab') ||
-        peran.includes('asprak')) && (
+      {(peran.includes('aslab') || peran.includes('asprak')) && (
         <FieldInput
           label="Kode Verifikasi Staf"
           value={kode}
-          onChangeText={setKode}
+          onChangeText={(t) => {
+            setKode(t);
+            clearErr('kode');
+          }}
           placeholder="Kode dari koordinator"
           secure
+          leadingIcon="kunciStaf"
           error={err.kode}
           editable={!loading}
           hint="Kode diperlukan untuk mendaftarkan role Aslab atau Asprak."
         />
       )}
 
-      <Button
-        label={
-          loading
-            ? 'Mendaftarkan...'
-            : 'Daftar'
-        }
-        onPress={daftar}
+      <AuthPrimaryButton
+        label={loading ? 'Mendaftarkan...' : 'Daftar Akun'}
+        onPress={() => void daftar()}
         disabled={loading}
+        showArrow={!loading}
       />
-
-      <View style={styles.baris}>
-        <Text style={styles.sub}>
-          Sudah punya akun?{' '}
-        </Text>
-
-        <Link href="/login" asChild>
-          <Pressable disabled={loading}>
-            <Text style={styles.link}>
-              Masuk di sini
-            </Text>
-          </Pressable>
-        </Link>
-      </View>
     </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  label: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: W.text,
+  section: { gap: 8 },
+  sectionLabel: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    color: PRAKTO.sub,
   },
-
   chips: {
     flexDirection: 'row',
     gap: 10,
-    flexWrap: 'wrap',
   },
-
   error: {
     fontSize: 12,
-    color: W.red,
+    color: PRAKTO.red,
     fontWeight: '600',
   },
-
   hint: {
     fontSize: 12,
-    color: W.sub,
+    color: PRAKTO.sub,
     lineHeight: 17,
-  },
-
-  baris: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  sub: {
-    color: W.sub,
-    fontSize: 14,
-  },
-
-  link: {
-    color: W.blue,
-    fontWeight: '700',
-    fontSize: 14,
   },
 });

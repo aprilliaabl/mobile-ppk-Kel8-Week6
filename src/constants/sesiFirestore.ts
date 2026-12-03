@@ -116,21 +116,33 @@ export function dengarSesi(
   );
 }
 
+function bersihkanDataSesi<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+}
+
 /** FR-04: tambah sesi. */
 export function tambahSesiFS(data: DataSesi): Promise<string> {
   return jalankan(async () => {
-    const ref = await addDoc(collection(ambilDb(), COLLECTIONS.SESI), {
-      ...data,
-      status: 'belum_dibuka',
-      createdAt: serverTimestamp(),
-    });
+    const ref = await addDoc(
+      collection(ambilDb(), COLLECTIONS.SESI),
+      bersihkanDataSesi({
+        ...data,
+        status: 'belum_dibuka',
+        createdAt: serverTimestamp(),
+      })
+    );
     return ref.id;
   });
 }
 
 /** FR-04: ubah sesi. */
 export function ubahSesiFS(id: string, data: Partial<DataSesi>): Promise<void> {
-  return jalankan(() => updateDoc(doc(ambilDb(), COLLECTIONS.SESI, id), { ...data, updatedAt: serverTimestamp() }));
+  return jalankan(() =>
+    updateDoc(
+      doc(ambilDb(), COLLECTIONS.SESI, id),
+      bersihkanDataSesi({ ...data, updatedAt: serverTimestamp() })
+    )
+  );
 }
 
 /** FR-04: hapus sesi. */

@@ -80,6 +80,7 @@ export type StatusTagihanDenda =
   | 'BELUM_DIBAYAR'
   | 'PENDING'
   | 'LUNAS'
+  | 'FAILED'
   | 'DIBEBASKAN';
 
 export interface TagihanDenda {
@@ -95,12 +96,41 @@ export interface TagihanDenda {
   nominal: number;
   status: StatusTagihanDenda;
   alasan: string;
+  alasanPembebasan?: string;
   menitKeterlambatan: number;
   tanggalTagihan: string;
   createdAtIso: string;
   dibayarPada?: string;
   orderIdMidtrans?: string;
   snapToken?: string;
+  snapRedirectUrl?: string;
+  metodePembayaran?: string;
+  midtransTransactionId?: string;
+  midtransStatus?: string;
+  updatedAtIso?: string;
+}
+
+/** Catatan transaksi pembayaran denda melalui Midtrans Sandbox (FR-17, FR-18). */
+export interface RiwayatPembayaran {
+  id: string;
+  orderIdMidtrans: string;
+  tagihanId: string;
+  praktikanId: string;
+  namaPraktikan: string;
+  sesiId: string;
+  namaSesi: string;
+  kelas: string;
+  nominal: number;
+  tanggalTagihan: string;
+  waktuTransaksiIso: string;
+  waktuSelesaiIso?: string;
+  dibayarPada?: string;
+  status: StatusTagihanDenda;
+  metodePembayaran?: string;
+  midtransTransactionId?: string;
+  midtransStatus?: string;
+  snapRedirectUrl?: string;
+  updatedAtIso?: string;
 }
 
 /** Satu baris rekap kehadiran yang ditampilkan asprak. */

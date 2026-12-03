@@ -8,6 +8,7 @@ yarn-error.*
 # Generated native folders (EAS will generate these in the cloud)
 /android
 /ios
+/backend
 
 # Mac & Temp
 .DS_Store

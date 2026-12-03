@@ -9,10 +9,17 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, COLLECTIONS, db, isFirebaseConfigured } from '../config/firebase';
+import {
+  bangunDataTagihanDenda,
+  buatIdTagihanDenda,
+  DEFAULT_GRACE_PERIOD_MENIT,
+  hitungStatusKeterlambatan,
+  upsertTagihanLokal,
+} from './dendaStore';
 import { hitungJarakMeter } from './laboratorium';
-import type { Pengguna, Sesi } from './types';
-
-const GRACE_BAWAAN_MENIT_PRESENSI = 15;
+import type { Pengguna, Sesi, TagihanDenda } from './types';
+import { tampilkanNotifikasiLokal } from '../services/notificationService';
+import { kirimNotifTagihanBaru } from '../services/paymentService';
 
 export interface InfoLokasiPresensi {
   latitude: number;
@@ -42,14 +49,17 @@ export interface CatatanPresensi {
   lokasi?: InfoLokasiPresensi;
   /** Jarak perangkat ke laboratorium saat presensi (meter). */
   jarakMeter?: number;
-  /** true jika hadir melewati batas toleransi (grace period) laboratorium. */
+  /** true jika hadir melewati batas toleransi (grace period) laboratorium (FR-14). */
   terlambat?: boolean;
   menitTerlambat?: number;
+  /** ID tagihan denda terkait bila presensi terlambat (FR-15). */
+  tagihanDendaId?: string;
 }
 
 export interface HasilSubmitPresensi {
   ok: boolean;
   data?: CatatanPresensi;
+  tagihanDenda?: TagihanDenda;
   error?: string;
 }
 
@@ -146,27 +156,58 @@ export async function submitPresensi(params: {
   try {
     const firestoreDb = db;
     const now = new Date();
+    const dendaId = buatIdTagihanDenda(sesi.id, uid);
     let hasil!: CatatanPresensi;
+    let tagihanBaru: TagihanDenda | undefined;
+    let tagihanBaruDibuat = false;
 
     await runTransaction(firestoreDb, async (tx) => {
       const sesiRef = doc(firestoreDb, COLLECTIONS.SESI, sesi.id);
       const presensiRef = doc(firestoreDb, COLLECTIONS.PRESENSI, docId);
-      const [sesiSnap, presensiSnap] = await Promise.all([tx.get(sesiRef), tx.get(presensiRef)]);
+      const izinRef = doc(firestoreDb, COLLECTIONS.IZIN, docId);
+      const dendaRef = doc(firestoreDb, COLLECTIONS.DENDA, dendaId);
+
+      const [sesiSnap, presensiSnap, izinSnap, dendaSnap] = await Promise.all([
+        tx.get(sesiRef),
+        tx.get(presensiRef),
+        tx.get(izinRef),
+        tx.get(dendaRef),
+      ]);
 
       if (!sesiSnap.exists()) throw new GalatPresensi('Sesi praktikum tidak ditemukan di server.');
       const dataSesi = sesiSnap.data();
       if (dataSesi.status !== 'dibuka') throw new GalatPresensi('Presensi ditolak karena sesi di server tidak sedang dibuka.');
       if (presensiSnap.exists()) throw new GalatPresensi('Kamu sudah melakukan presensi pada sesi ini.');
 
-      // Koordinat, radius, dan grace period diambil dari dokumen laboratorium (acuan FR-19).
+      // FR-16: Praktikan dengan izin disetujui berstatus excused absence dan tidak dapat diubah menjadi hadir.
+      if (izinSnap.exists() && izinSnap.data()?.status === 'disetujui') {
+        throw new GalatPresensi(
+          'Izin ketidakhadiranmu pada sesi ini sudah disetujui oleh asprak (excused absence). Kamu tidak perlu presensi dan dibebaskan dari denda.'
+        );
+      }
+
+      // Koordinat, radius, grace period, dan nominal denda diambil dari dokumen laboratorium (FR-02, FR-14, FR-15).
       const labId: string | undefined = dataSesi.laboratoriumId ? String(dataSesi.laboratoriumId) : undefined;
       let infoLokasi: InfoLokasiPresensi | undefined;
-      let grace = GRACE_BAWAAN_MENIT_PRESENSI;
+      let grace =
+        typeof dataSesi.gracePeriodMenit === 'number'
+          ? dataSesi.gracePeriodMenit
+          : sesi.gracePeriodMenit ?? DEFAULT_GRACE_PERIOD_MENIT;
+      let nominalDendaLab: number | undefined =
+        typeof dataSesi.nominalDenda === 'number' && dataSesi.nominalDenda > 0
+          ? dataSesi.nominalDenda
+          : sesi.nominalDenda;
+
       if (labId) {
         const labSnap = await tx.get(doc(firestoreDb, COLLECTIONS.LABORATORIUM, labId));
         if (labSnap.exists()) {
           const lab = labSnap.data();
-          grace = Number(lab.gracePeriodMinutes ?? GRACE_BAWAAN_MENIT_PRESENSI);
+          if (typeof lab.gracePeriodMinutes === 'number' && Number.isFinite(lab.gracePeriodMinutes)) {
+            grace = lab.gracePeriodMinutes;
+          }
+          if (typeof lab.nominalDenda === 'number' && lab.nominalDenda > 0) {
+            nominalDendaLab = lab.nominalDenda;
+          }
           if (lokasi) {
             const jarak = hitungJarakMeter(lokasi.latitude, lokasi.longitude, Number(lab.latitude), Number(lab.longitude));
             const radius = Number(lab.radius ?? 25);
@@ -192,15 +233,45 @@ export async function submitPresensi(params: {
         throw new GalatPresensi('Sesi ini belum dikaitkan dengan laboratorium, sehingga lokasi tidak dapat diperiksa.');
       }
 
-      const mulai = new Date(String(dataSesi.waktuMulai));
-      const selisihMenit = Math.floor((now.getTime() - mulai.getTime()) / 60000);
-      const terlambat = !Number.isNaN(mulai.getTime()) && selisihMenit > grace;
+      // FR-14: Hitung status keterlambatan dengan presisi milidetik (<= grace = tepat waktu, > grace = terlambat).
+      const validasiLate = hitungStatusKeterlambatan(String(dataSesi.waktuMulai ?? sesi.waktuMulai), now, {
+        gracePeriodMinutes: grace,
+        nominalDenda: nominalDendaLab,
+      });
+
+      const namaSesiFinal = String(dataSesi.nama ?? sesi.nama);
+      const kelasFinal = String(dataSesi.kelas ?? sesi.kelas);
+      let tagihanDendaId: string | undefined;
+
+      // FR-15: Buat 1 tagihan denda atomik & idempoten jika presensi terlambat (mencegah tagihan ganda).
+      if (validasiLate.isTerlambat) {
+        tagihanDendaId = dendaId;
+        if (!dendaSnap.exists()) {
+          tagihanBaru = bangunDataTagihanDenda({
+            sesiId: sesi.id,
+            namaSesi: namaSesiFinal,
+            kelas: kelasFinal,
+            praktikanId: uid,
+            namaPraktikan: praktikan.nama,
+            nimPraktikan: praktikan.nim ?? '',
+            presensiId: docId,
+            menitKeterlambatan: validasiLate.menitKeterlambatan,
+            gracePeriodMenit: validasiLate.gracePeriodDigunakan,
+            nominal: validasiLate.nominalDenda,
+            now,
+          });
+          tx.set(dendaRef, { ...tagihanBaru, createdAt: serverTimestamp() });
+          tagihanBaruDibuat = true;
+        } else {
+          tagihanBaru = { ...(dendaSnap.data() as TagihanDenda), id: dendaSnap.id };
+        }
+      }
 
       hasil = bersihkan({
         id: docId,
         sesiId: sesi.id,
-        namaSesi: String(dataSesi.nama ?? sesi.nama),
-        kelas: String(dataSesi.kelas ?? sesi.kelas),
+        namaSesi: namaSesiFinal,
+        kelas: kelasFinal,
         praktikanId: uid,
         namaPraktikan: praktikan.nama,
         nimPraktikan: praktikan.nim ?? '',
@@ -211,8 +282,9 @@ export async function submitPresensi(params: {
         labId,
         lokasi: infoLokasi,
         jarakMeter: infoLokasi?.jarakMeter,
-        terlambat,
-        menitTerlambat: terlambat ? Math.max(0, selisihMenit - grace) : 0,
+        terlambat: validasiLate.isTerlambat,
+        menitTerlambat: validasiLate.menitKeterlambatan,
+        tagihanDendaId,
       }) as CatatanPresensi;
 
       tx.set(presensiRef, { ...hasil, createdAt: serverTimestamp() });
@@ -220,7 +292,18 @@ export async function submitPresensi(params: {
 
     presensiStore.unshift(hasil);
     emitPresensi();
-    return { ok: true, data: hasil };
+    if (tagihanBaru) {
+      upsertTagihanLokal(tagihanBaru);
+      if (tagihanBaruDibuat) {
+        void tampilkanNotifikasiLokal({
+          title: 'Tagihan denda baru dibuat',
+          body: `Terlambat ${tagihanBaru.menitKeterlambatan} menit pada ${tagihanBaru.namaSesi}. Tagihan Rp ${tagihanBaru.nominal.toLocaleString('id-ID')} siap dibayar.`,
+          data: { tipe: 'tagihan_baru', tagihanId: tagihanBaru.id },
+        });
+        void kirimNotifTagihanBaru(tagihanBaru.id);
+      }
+    }
+    return { ok: true, data: hasil, tagihanDenda: tagihanBaru };
   } catch (err: unknown) {
     if (err instanceof GalatPresensi) return { ok: false, error: err.message };
     const code = typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : '';
@@ -251,7 +334,18 @@ export function getRiwayatPraktikan(praktikanId: string): CatatanPresensi[] {
   return presensiStore.filter((p) => p.praktikanId === praktikanId);
 }
 
-/** Hook reaktif untuk memantau catatan presensi seorang praktikan pada sesi tertentu. */
+function apakahCatatanPresensiSama(a: CatatanPresensi, b: CatatanPresensi): boolean {
+  return (
+    a.id === b.id &&
+    a.status === b.status &&
+    Boolean(a.terlambat) === Boolean(b.terlambat) &&
+    (a.menitTerlambat ?? 0) === (b.menitTerlambat ?? 0) &&
+    a.waktuKehadiran === b.waktuKehadiran &&
+    (a.tagihanDendaId ?? '') === (b.tagihanDendaId ?? '')
+  );
+}
+
+/** Hook reaktif untuk memantau catatan presensi seorang praktikan pada sesi tertentu (FR-13). */
 export function usePresensiPraktikanSesi(
   sesiId: string | undefined,
   praktikanId: string | undefined
@@ -265,13 +359,23 @@ export function usePresensiPraktikanSesi(
     const unsubscribe = onSnapshot(
       ref,
       (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data() as CatatanPresensi;
         const existsIdx = presensiStore.findIndex(
           (p) => buatIdPresensi(p.sesiId, p.praktikanId) === docId
         );
+        if (!snap.exists()) {
+          // FR-13: Jika Asprak membatalkan/menghapus presensi, sinkronkan penghapusan secara real-time.
+          if (existsIdx !== -1) {
+            presensiStore.splice(existsIdx, 1);
+            emitPresensi();
+          }
+          return;
+        }
+        const merged: CatatanPresensi = { ...(snap.data() as CatatanPresensi), id: docId };
         if (existsIdx === -1) {
-          presensiStore.unshift({ ...data, id: docId });
+          presensiStore.unshift(merged);
+          emitPresensi();
+        } else if (!apakahCatatanPresensiSama(presensiStore[existsIdx], merged)) {
+          presensiStore[existsIdx] = { ...presensiStore[existsIdx], ...merged };
           emitPresensi();
         }
       },
@@ -291,7 +395,7 @@ export function usePresensiPraktikanSesi(
   );
 }
 
-/** Hook reaktif untuk memantau seluruh daftar riwayat presensi milik seorang praktikan. */
+/** Hook reaktif untuk memantau seluruh daftar riwayat presensi milik seorang praktikan (FR-13). */
 export function useRiwayatPraktikan(praktikanId: string): CatatanPresensi[] {
   const list = useSyncExternalStore(subscribePresensi, getPresensiSnapshot, getPresensiSnapshot);
 
@@ -306,16 +410,27 @@ export function useRiwayatPraktikan(praktikanId: string): CatatanPresensi[] {
       (snap) => {
         let changed = false;
         snap.docChanges().forEach((change) => {
-          if (change.type === 'added' || change.type === 'modified') {
-            const data = change.doc.data() as CatatanPresensi;
-            const docId = change.doc.id || buatIdPresensi(data.sesiId, data.praktikanId);
-            const idx = presensiStore.findIndex(
-              (p) => buatIdPresensi(p.sesiId, p.praktikanId) === docId
-            );
-            if (idx === -1) {
-              presensiStore.unshift({ ...data, id: docId });
+          const data = change.doc.data() as CatatanPresensi;
+          const docId = change.doc.id || buatIdPresensi(data.sesiId, data.praktikanId);
+          const idx = presensiStore.findIndex(
+            (p) => buatIdPresensi(p.sesiId, p.praktikanId) === docId
+          );
+
+          if (change.type === 'removed') {
+            if (idx !== -1) {
+              presensiStore.splice(idx, 1);
               changed = true;
             }
+            return;
+          }
+
+          const merged: CatatanPresensi = { ...data, id: docId };
+          if (idx === -1) {
+            presensiStore.unshift(merged);
+            changed = true;
+          } else if (!apakahCatatanPresensiSama(presensiStore[idx], merged)) {
+            presensiStore[idx] = { ...presensiStore[idx], ...merged };
+            changed = true;
           }
         });
         if (changed) emitPresensi();
