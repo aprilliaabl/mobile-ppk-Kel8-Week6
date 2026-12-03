@@ -1,5 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { File, Paths } from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import { buatTemplatCSV, GalatImpor, NAMA_TEMPLAT, type JenisImpor } from './laboratoriumDistribution';
@@ -7,14 +7,15 @@ import { buatTemplatCSV, GalatImpor, NAMA_TEMPLAT, type JenisImpor } from './lab
 /** FR-06: menyimpan templat CSV ke cache lalu membuka lembar bagikan/simpan milik sistem. */
 export async function unduhTemplat(jenis: JenisImpor): Promise<void> {
   if (Platform.OS === 'web') throw new GalatImpor('Unduh templat hanya tersedia di aplikasi Android/iOS.');
-  const file = new File(Paths.cache, NAMA_TEMPLAT[jenis]);
-  if (file.exists) file.delete();
-  file.create();
-  file.write(buatTemplatCSV(jenis));
+  const uri = `${FileSystem.cacheDirectory}${NAMA_TEMPLAT[jenis]}`;
+  // writeAsStringAsync otomatis menimpa file lama
+  await FileSystem.writeAsStringAsync(uri, buatTemplatCSV(jenis), {
+    encoding: FileSystem.EncodingType.UTF8,
+  });
   if (!(await Sharing.isAvailableAsync())) {
     throw new GalatImpor('Perangkat ini tidak mendukung berbagi file.');
   }
-  await Sharing.shareAsync(file.uri, {
+  await Sharing.shareAsync(uri, {
     mimeType: 'text/csv',
     dialogTitle: `Simpan ${NAMA_TEMPLAT[jenis]}`,
     UTI: 'public.comma-separated-values-text',
@@ -32,6 +33,8 @@ export async function pilihFileCSV(): Promise<{ nama: string; isi: string } | nu
   const aset = hasil.assets[0];
   if (aset.size && aset.size > 1024 * 1024) throw new GalatImpor('Ukuran file terlalu besar (maksimal 1 MB).');
   if (!/\.(csv|txt)$/i.test(aset.name)) throw new GalatImpor('Format file harus .csv. Simpan dari Excel dengan "CSV (Comma delimited)".');
-  const isi = await new File(aset.uri).text();
+  const isi = await FileSystem.readAsStringAsync(aset.uri, {
+    encoding: FileSystem.EncodingType.UTF8,
+  });
   return { nama: aset.name, isi };
 }

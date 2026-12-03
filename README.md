@@ -199,7 +199,8 @@ Pada sprint ini, presensi dikembangkan menjadi **presensi berbasis lokasi**: pra
 **User story**
 
 - Aprillia Abel Cleodora - FR-22 : Sebagai pengguna, saya menerima push notification ketika sesi dibuka, jadwal berubah, atau pengajuan izin saya diputuskan asisten
-- Aprillia Abel Cleodora - FR-23 : Sebagai pengguna, aplikasi meminta izin lokasi dan notifikasi serta menjelaskan dengan jelas kondisi perangkat yang menghambat (izin ditolak, GPS mati, lokasi belum tersedia, koneksi bermasalah)
+- Aprillia Abel Cleodora 
+- FR-23 : Sebagai pengguna, aplikasi meminta izin lokasi dan notifikasi serta menjelaskan dengan jelas kondisi perangkat yang menghambat (izin ditolak, GPS mati, lokasi belum tersedia, koneksi bermasalah)
 - Aprillia Abel Cleodora - FR-16 (lanjutan) : Sebagai pengguna, akses ke data baru (laboratorium, token notifikasi, data lokasi presensi) tetap dibatasi sesuai peran melalui Firebase Security Rules
 
 **Programming Tasks**
