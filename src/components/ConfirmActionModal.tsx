@@ -37,13 +37,14 @@ export function ConfirmActionModal({
 }: ConfirmActionModalProps) {
   const buttonVariant =
     tone === 'danger' ? 'danger' : tone === 'success' ? 'success' : 'primary';
+  const modalTone = tone === 'primary' ? 'info' : tone;
 
   return (
     <ConfirmModal
       visible={visible}
       onClose={loading ? () => {} : onClose}
       ikon={ikon}
-      tone={tone}
+      tone={modalTone}
       title={title}
       message={message}
       theme="light"
