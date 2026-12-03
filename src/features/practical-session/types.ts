@@ -1,4 +1,14 @@
-import type { Anggota, DataSesi, Laboratorium, Sesi, StatusSesi } from '../../constants/types';
+import type {
+  Anggota,
+  DataSesi,
+  Laboratorium,
+  PengajuanIzin,
+  Sesi,
+  StatusIzin,
+  StatusSesi,
+  TagihanDenda,
+} from '../../constants/types';
+import type { CatatanPresensi } from '../../constants/presensiStore';
 import type { MonitoredScheduleItem } from '../schedule-monitoring/types';
 
 /** Penugasan tanggung jawab seorang Asprak pada laboratorium dan kelas tertentu (FR-11). */
@@ -57,4 +67,62 @@ export interface WibCalendarDay {
   dayIndexMonZero: number;
 }
 
-export type { Anggota, DataSesi, Laboratorium, MonitoredScheduleItem, Sesi, StatusSesi };
+export type StatusKehadiranAkhir =
+  | 'TEPAT_WAKTU'
+  | 'TERLAMBAT'
+  | 'IZIN'
+  | 'ALFA'
+  | 'BELUM_HADIR';
+
+export type TargetStatusPresensiAsprak =
+  | 'TEPAT_WAKTU'
+  | 'TERLAMBAT'
+  | 'IZIN'
+  | 'TIDAK_HADIR';
+
+/** Satu baris gabungan roster kelas + catatan presensi + pengajuan izin + denda (FR-12). */
+export interface SessionAttendanceRow {
+  /** ID unik praktikan (`userId` / `praktikanId`). */
+  praktikanId: string;
+  nama: string;
+  nim: string;
+  kelas: string;
+  status: StatusKehadiranAkhir;
+  waktuKehadiran: string | null;
+  menitTerlambat: number;
+  dicatatOlehAsprak: boolean;
+  presensi: CatatanPresensi | null;
+  izin: PengajuanIzin | null;
+  denda: TagihanDenda | null;
+}
+
+/** Ringkasan metrik kehadiran satu sesi praktikum (FR-12). */
+export interface SessionAttendanceSummary {
+  totalPeserta: number;
+  hadirTotal: number;
+  tepatWaktu: number;
+  terlambat: number;
+  izinDisetujui: number;
+  izinPending: number;
+  alfaAtauBelum: number;
+  persenHadir: number;
+}
+
+/** Hasil validasi transisi status sesi praktikum (FR-12). */
+export interface SessionTransitionValidation {
+  valid: boolean;
+  alasan?: string;
+}
+
+export type {
+  Anggota,
+  CatatanPresensi,
+  DataSesi,
+  Laboratorium,
+  MonitoredScheduleItem,
+  PengajuanIzin,
+  Sesi,
+  StatusIzin,
+  StatusSesi,
+  TagihanDenda,
+};
