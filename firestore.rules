@@ -59,6 +59,24 @@ service cloud.firestore {
         );
     }
 
+    // FR-12: Validasi transisi status sesi secara ketat di server (belum_dibuka -> dibuka -> ditutup).
+    function transisiStatusSesiValid(statusLama, statusBaru) {
+      return statusLama == statusBaru
+        || (statusLama == 'belum_dibuka' && statusBaru == 'dibuka')
+        || (statusLama == 'dibuka' && statusBaru == 'ditutup');
+    }
+
+    // FR-12: Memverifikasi apakah Asprak berwenang atas dokumen sesi tertentu.
+    function isAsprakPenanggungJawabSesi(sesiId) {
+      return sesiId is string
+        && sesiId.size() > 0
+        && exists(/databases/$(database)/documents/sesi/$(sesiId))
+        && isAsprakLabDanKelas(
+          get(/databases/$(database)/documents/sesi/$(sesiId)).data.laboratoriumId,
+          get(/databases/$(database)/documents/sesi/$(sesiId)).data.kelas
+        );
+    }
+
     // Jarak (meter) antara dua titik. Pendekatan ekuirektangular dengan cos dari deret Taylor,
     // cukup akurat untuk jarak di bawah beberapa kilometer. Rules tidak punya fungsi trigonometri.
     function jarakMeter(lat1, lng1, lat2, lng2) {
@@ -246,7 +264,16 @@ service cloud.firestore {
         && request.resource.data.nama.size() >= 3
         && request.resource.data.kelas is string
         && request.resource.data.kelas.size() > 0
-        && request.resource.data.status in ['belum_dibuka', 'dibuka', 'ditutup'];
+        && request.resource.data.status in ['belum_dibuka', 'dibuka', 'ditutup']
+        && transisiStatusSesiValid(resource.data.status, request.resource.data.status)
+        && (
+          !(resource.data.status == 'belum_dibuka' && request.resource.data.status == 'dibuka')
+          || (request.resource.data.dibukaPada is string && request.resource.data.dibukaPada.size() > 0)
+        )
+        && (
+          !(resource.data.status == 'dibuka' && request.resource.data.status == 'ditutup')
+          || (request.resource.data.ditutupPada is string && request.resource.data.ditutupPada.size() > 0)
+        );
 
       allow delete: if isAslab()
         || isAsprakLabDanKelas(resource.data.laboratoriumId, resource.data.kelas);
@@ -270,37 +297,62 @@ service cloud.firestore {
       allow list: if isAslab() || isAsprak()
         || (isActiveUser() && resource.data.praktikanId == request.auth.uid);
 
-      allow create: if isPraktikan()
-        && request.resource.data.keys().hasOnly([
-          'id', 'sesiId', 'namaSesi', 'kelas', 'praktikanId', 'namaPraktikan', 'nimPraktikan',
-          'tanggal', 'waktuKehadiran', 'createdAtIso', 'status', 'labId', 'lokasi', 'jarakMeter',
-          'terlambat', 'menitTerlambat', 'tagihanDendaId', 'createdAt'
-        ])
-        && request.resource.data.praktikanId == request.auth.uid
-        && request.resource.data.sesiId is string
-        && presensiId == request.resource.data.sesiId + '_' + request.auth.uid
-        && request.resource.data.status == 'HADIR'
-        && (
-          !exists(/databases/$(database)/documents/izin/$(presensiId))
-          || get(/databases/$(database)/documents/izin/$(presensiId)).data.status != 'disetujui'
+      allow create: if (
+          isPraktikan()
+          && request.resource.data.keys().hasOnly([
+            'id', 'sesiId', 'namaSesi', 'kelas', 'praktikanId', 'namaPraktikan', 'nimPraktikan',
+            'tanggal', 'waktuKehadiran', 'createdAtIso', 'status', 'labId', 'lokasi', 'jarakMeter',
+            'terlambat', 'menitTerlambat', 'tagihanDendaId', 'createdAt'
+          ])
+          && request.resource.data.praktikanId == request.auth.uid
+          && request.resource.data.sesiId is string
+          && presensiId == request.resource.data.sesiId + '_' + request.auth.uid
+          && request.resource.data.status == 'HADIR'
+          && (
+            !exists(/databases/$(database)/documents/izin/$(presensiId))
+            || get(/databases/$(database)/documents/izin/$(presensiId)).data.status != 'disetujui'
+          )
+          && get(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)).data.status == 'dibuka'
+          && get(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)).data.get('laboratoriumId', '') != ''
+          && request.resource.data.labId
+            == get(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)).data.laboratoriumId
+          && request.resource.data.lokasi is map
+          && request.resource.data.lokasi.latitude is number
+          && request.resource.data.lokasi.longitude is number
+          && jarakMeter(
+            request.resource.data.lokasi.latitude,
+            request.resource.data.lokasi.longitude,
+            get(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId)).data.latitude,
+            get(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId)).data.longitude
+          ) <= get(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId)).data.radius + 1
         )
-        && get(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)).data.status == 'dibuka'
-        && get(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)).data.get('laboratoriumId', '') != ''
-        && request.resource.data.labId
-          == get(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)).data.laboratoriumId
-        && request.resource.data.lokasi is map
-        && request.resource.data.lokasi.latitude is number
-        && request.resource.data.lokasi.longitude is number
-        && jarakMeter(
-          request.resource.data.lokasi.latitude,
-          request.resource.data.lokasi.longitude,
-          get(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId)).data.latitude,
-          get(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId)).data.longitude
-        ) <= get(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId)).data.radius + 1;
+        || (
+          // FR-12: Pencatatan presensi manual oleh Asprak penanggung jawab sesi.
+          isAsprakPenanggungJawabSesi(request.resource.data.sesiId)
+          && request.resource.data.keys().hasOnly([
+            'id', 'sesiId', 'namaSesi', 'kelas', 'praktikanId', 'namaPraktikan', 'nimPraktikan',
+            'tanggal', 'waktuKehadiran', 'createdAtIso', 'status', 'labId',
+            'terlambat', 'menitTerlambat', 'tagihanDendaId',
+            'dicatatOlehAsprak', 'diperbaruiOleh', 'diperbaruiOlehId', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.praktikanId is string
+          && request.resource.data.praktikanId.size() > 0
+          && presensiId == request.resource.data.sesiId + '_' + request.resource.data.praktikanId
+          && request.resource.data.status == 'HADIR'
+          && request.resource.data.terlambat is bool
+          && request.resource.data.diperbaruiOlehId == request.auth.uid
+        );
 
-      // Presensi tidak dapat diubah (termasuk oleh pembayaran denda). Hanya asprak/aslab yang dapat menghapus.
-      allow update: if false;
-      allow delete: if isAslab() || isAsprak();
+      // FR-12: Hanya Asprak penanggung jawab sesi yang dapat mengoreksi atau membatalkan presensi.
+      allow update: if isAsprakPenanggungJawabSesi(resource.data.sesiId)
+        && request.resource.data.status == 'HADIR'
+        && request.resource.data.terlambat is bool
+        && request.resource.data.diperbaruiOlehId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'terlambat', 'menitTerlambat', 'tagihanDendaId', 'waktuKehadiran',
+          'dicatatOlehAsprak', 'diperbaruiOleh', 'diperbaruiOlehId', 'updatedAt'
+        ]);
+      allow delete: if isAslab() || isAsprakPenanggungJawabSesi(resource.data.sesiId);
     }
 
     // ------------------------------------------------------------------
@@ -323,7 +375,21 @@ service cloud.firestore {
       allow list: if isAslab() || isAsprak()
         || (isActiveUser() && resource.data.praktikanId == request.auth.uid);
 
-      allow create: if isPraktikan()
+      allow create: if (
+          (
+            isPraktikan()
+            && request.resource.data.praktikanId == request.auth.uid
+            && request.resource.data.presensiId == request.resource.data.sesiId + '_' + request.auth.uid
+            && dendaId == 'denda_' + request.resource.data.sesiId + '_' + request.auth.uid
+          )
+          || (
+            isAsprakPenanggungJawabSesi(request.resource.data.sesiId)
+            && request.resource.data.praktikanId is string
+            && request.resource.data.praktikanId.size() > 0
+            && request.resource.data.presensiId == request.resource.data.sesiId + '_' + request.resource.data.praktikanId
+            && dendaId == 'denda_' + request.resource.data.sesiId + '_' + request.resource.data.praktikanId
+          )
+        )
         && request.resource.data.keys().hasAll([
           'id', 'praktikanId', 'namaPraktikan', 'sesiId', 'namaSesi', 'kelas',
           'presensiId', 'nominal', 'status', 'alasan', 'menitKeterlambatan',
@@ -334,10 +400,7 @@ service cloud.firestore {
           'presensiId', 'nominal', 'status', 'alasan', 'menitKeterlambatan',
           'tanggalTagihan', 'createdAtIso', 'createdAt'
         ])
-        && request.resource.data.praktikanId == request.auth.uid
         && request.resource.data.sesiId is string
-        && request.resource.data.presensiId == request.resource.data.sesiId + '_' + request.auth.uid
-        && dendaId == 'denda_' + request.resource.data.sesiId + '_' + request.auth.uid
         && request.resource.data.id == dendaId
         && request.resource.data.nominal is number
         && request.resource.data.nominal > 0
@@ -347,17 +410,25 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/presensi/$(request.resource.data.presensiId))
         && getAfter(/databases/$(database)/documents/presensi/$(request.resource.data.presensiId)).data.terlambat == true
         && (
-          !exists(/databases/$(database)/documents/izin/$(request.resource.data.presensiId))
-          || get(/databases/$(database)/documents/izin/$(request.resource.data.presensiId)).data.status != 'disetujui'
+          !existsAfter(/databases/$(database)/documents/izin/$(request.resource.data.presensiId))
+          || getAfter(/databases/$(database)/documents/izin/$(request.resource.data.presensiId)).data.status != 'disetujui'
         );
 
-      allow update: if isAsprak()
+      // FR-12 & FR-16: Mendukung pembebasan denda dalam satu transaksi atomic (existsAfter/getAfter)
+      // saat izin disetujui atau presensi dikoreksi tepat waktu / dibatalkan oleh Asprak penanggung jawab.
+      allow update: if isAsprakPenanggungJawabSesi(resource.data.sesiId)
         && resource.data.status in ['BELUM_DIBAYAR', 'PENDING', 'FAILED']
         && request.resource.data.status == 'DIBEBASKAN'
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'alasanPembebasan', 'updatedAt'])
-        && exists(/databases/$(database)/documents/izin/$(resource.data.sesiId + '_' + resource.data.praktikanId))
-        && get(/databases/$(database)/documents/izin/$(resource.data.sesiId + '_' + resource.data.praktikanId)).data.status == 'disetujui';
+        && (
+          (
+            existsAfter(/databases/$(database)/documents/izin/$(resource.data.sesiId + '_' + resource.data.praktikanId))
+            && getAfter(/databases/$(database)/documents/izin/$(resource.data.sesiId + '_' + resource.data.praktikanId)).data.status == 'disetujui'
+          )
+          || !existsAfter(/databases/$(database)/documents/presensi/$(resource.data.sesiId + '_' + resource.data.praktikanId))
+          || getAfter(/databases/$(database)/documents/presensi/$(resource.data.sesiId + '_' + resource.data.praktikanId)).data.terlambat == false
+        );
 
       allow delete: if false;
     }
@@ -393,23 +464,41 @@ service cloud.firestore {
       allow list: if isAslab() || isAsprak()
         || (isActiveUser() && resource.data.praktikanId == request.auth.uid);
 
-      allow create: if isPraktikan()
-        && request.resource.data.keys().hasOnly([
-          'id', 'sesiId', 'namaSesi', 'kelas', 'praktikanId', 'namaPraktikan', 'nimPraktikan',
-          'alasan', 'status', 'klasifikasiAI', 'tanggalPengajuan', 'waktuPengajuan', 'createdAtIso', 'createdAt'
-        ])
-        && request.resource.data.praktikanId == request.auth.uid
-        && request.resource.data.sesiId is string
-        && request.resource.data.alasan is string
-        && request.resource.data.alasan.size() > 0
-        && request.resource.data.alasan.size() <= 500
-        && request.resource.data.status == 'pending'
-        && izinId == request.resource.data.sesiId + '_' + request.auth.uid;
+      allow create: if (
+          isPraktikan()
+          && request.resource.data.keys().hasOnly([
+            'id', 'sesiId', 'namaSesi', 'kelas', 'praktikanId', 'namaPraktikan', 'nimPraktikan',
+            'alasan', 'status', 'klasifikasiAI', 'tanggalPengajuan', 'waktuPengajuan', 'createdAtIso', 'createdAt'
+          ])
+          && request.resource.data.praktikanId == request.auth.uid
+          && request.resource.data.sesiId is string
+          && request.resource.data.alasan is string
+          && request.resource.data.alasan.size() > 0
+          && request.resource.data.alasan.size() <= 500
+          && request.resource.data.status == 'pending'
+          && izinId == request.resource.data.sesiId + '_' + request.auth.uid
+        )
+        || (
+          // FR-12: Pencatatan izin langsung oleh Asprak penanggung jawab sesi.
+          isAsprakPenanggungJawabSesi(request.resource.data.sesiId)
+          && request.resource.data.keys().hasOnly([
+            'id', 'sesiId', 'namaSesi', 'kelas', 'praktikanId', 'namaPraktikan', 'nimPraktikan',
+            'alasan', 'status', 'klasifikasiAI', 'tanggalPengajuan', 'waktuPengajuan', 'createdAtIso',
+            'diprosesOleh', 'diprosesOlehId', 'diprosesPada', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.praktikanId is string
+          && request.resource.data.praktikanId.size() > 0
+          && request.resource.data.status == 'disetujui'
+          && request.resource.data.diprosesOlehId == request.auth.uid
+          && izinId == request.resource.data.sesiId + '_' + request.resource.data.praktikanId
+        );
 
-      // Hanya asprak, hanya dari status pending, dan hanya field keputusan yang boleh berubah.
-      allow update: if isAsprak()
-        && resource.data.status == 'pending'
+      // FR-12: Hanya Asprak penanggung jawab sesi yang dapat memproses keputusan izin beserta audit pemroses.
+      allow update: if isAsprakPenanggungJawabSesi(resource.data.sesiId)
         && request.resource.data.status in ['disetujui', 'ditolak']
+        && request.resource.data.diprosesOlehId == request.auth.uid
+        && request.resource.data.diprosesOleh is string
+        && request.resource.data.diprosesPada is string
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'diprosesOleh', 'diprosesPada', 'diprosesOlehId', 'updatedAt']);
 

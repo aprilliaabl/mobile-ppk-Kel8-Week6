@@ -206,22 +206,15 @@ export async function prosesKeputusanIzin(params: {
 
   inFlightIzin.add(izinId);
   try {
-    const diprosesPada = new Date().toISOString();
-    const diprosesOleh = asprak.nama;
-
-    const firestoreDb = db;
-    await runTransaction(firestoreDb, async (tx) => {
-      const izinRef = doc(firestoreDb, COLLECTIONS.IZIN, izinId);
-      const snap = await tx.get(izinRef);
-      if (!snap.exists()) throw new Error('NOT_FOUND');
-      if (snap.data()?.status !== 'pending') throw new Error('ALREADY_PROCESSED');
-      tx.update(izinRef, {
-        status: keputusan,
-        diprosesOleh,
-        diprosesPada,
-        diprosesOlehId: asprak.id,
-        updatedAt: serverTimestamp(),
-      });
+    const { prosesPengajuanIzinAtomik } = await import(
+      '../features/practical-session/services/sessionAttendanceService'
+    );
+    const { diprosesOleh, diprosesPada } = await prosesPengajuanIzinAtomik({
+      izinId,
+      sesiId: target.sesiId,
+      praktikanId: target.praktikanId,
+      keputusan,
+      asprak,
     });
 
     const updated: PengajuanIzin = {
@@ -233,28 +226,12 @@ export async function prosesKeputusanIzin(params: {
     izinStore[idx] = updated;
     emitIzin();
 
-    // FR-16: Permission & Fine Exemption
-    // Jika izin disetujui Asprak, bebaskan denda praktikan untuk sesi tersebut (excused absence)
-    if (keputusan === 'disetujui') {
-      try {
-        const { bebaskanDendaKarenaIzin } = await import('./dendaStore');
-        await bebaskanDendaKarenaIzin(target.sesiId, target.praktikanId);
-      } catch (dendaErr) {
-        console.warn('[Izin] Gagal membebaskan denda izin disetujui:', dendaErr);
-      }
-    }
-
     return { ok: true, data: updated };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '';
-    if (msg === 'ALREADY_PROCESSED') {
-      return {
-        ok: false,
-        error: 'Pengajuan izin ini sudah diproses sebelumnya dan tidak dapat diubah lagi.',
-      };
-    }
-    if (msg === 'NOT_FOUND') return { ok: false, error: 'Data pengajuan izin tidak ditemukan di server.' };
-    return { ok: false, error: 'Gagal menyimpan keputusan izin ke server.' };
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Gagal menyimpan keputusan izin ke server.',
+    };
   } finally {
     inFlightIzin.delete(izinId);
   }
