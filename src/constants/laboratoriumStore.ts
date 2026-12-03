@@ -133,7 +133,7 @@ export async function ubahLaboratorium(id: string, data: Partial<DataLaboratoriu
 /** Batas aman operasi per writeBatch Firestore (maksimal resmi 500 operasi). */
 const MAKS_OPERASI_BATCH = 450;
 
-/** FR-01: hapus laboratorium beserta keanggotaannya. Ditolak bila masih ada sesi yang memakainya. */
+/** FR-01: hapus laboratorium beserta keanggotaannya. Hanya ditolak bila ada sesi yang sedang berlangsung (`dibuka`). */
 export async function hapusLaboratorium(id: string): Promise<void> {
   pastikanAktif();
   const labId = id.trim();
@@ -141,12 +141,13 @@ export async function hapusLaboratorium(id: string): Promise<void> {
 
   const firestore = db!;
   try {
-    const sesi = await getDocs(
-      query(collection(firestore, COLLECTIONS.SESI), where('laboratoriumId', '==', labId), limit(1))
+    const sesiSnap = await getDocs(
+      query(collection(firestore, COLLECTIONS.SESI), where('laboratoriumId', '==', labId))
     );
-    if (!sesi.empty) {
+    const adaSesiBerlangsung = sesiSnap.docs.some((d) => d.data()?.status === 'dibuka');
+    if (adaSesiBerlangsung) {
       throw new Error(
-        'Laboratorium masih dipakai oleh sesi praktikum. Hapus atau pindahkan sesinya terlebih dahulu.'
+        'Laboratorium tidak dapat dihapus karena masih ada sesi praktikum yang sedang berlangsung. Tutup sesi tersebut terlebih dahulu.'
       );
     }
 
