@@ -7,7 +7,7 @@ import { Button } from './Button';
 import { FormSesi } from './FormSesi';
 import { ConfirmModal } from './ConfirmModal';
 
-/** Tombol Ubah dan Hapus sesi (khusus asisten), lengkap dengan form dan konfirmasi hapus. */
+/** Tombol Ubah dan Hapus sesi (khusus asprak), lengkap dengan form dan konfirmasi hapus. */
 export function AksiSesi({ sesi }: { sesi: Sesi }) {
   const router = useRouter();
   const [ubahOpen, setUbahOpen] = useState(false);
@@ -39,6 +39,7 @@ export function AksiSesi({ sesi }: { sesi: Sesi }) {
         ikon="kunci"
         tone="danger"
         title="Hapus sesi ini?"
+        theme="light"
         message={hapusGagal ?? `${sesi.nama} (${sesi.kelas}) akan dihapus dan tidak dapat dikembalikan.`}
         actions={
           <>

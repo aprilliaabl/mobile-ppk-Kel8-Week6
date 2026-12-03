@@ -10,7 +10,7 @@ interface Props {
   children?: React.ReactNode;
 }
 
-/** Kartu header bergaya Dashboard Asisten: lencana kecil, judul besar, dan ringkasan di bawahnya. */
+/** Kartu header bergaya Dashboard Asprak: lencana kecil, judul besar, dan ringkasan di bawahnya. */
 export function HeaderCard({ badge, title, subtitle, right, children }: Props) {
   return (
     <View style={styles.card}>

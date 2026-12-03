@@ -23,7 +23,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 ];
 
 interface Props {
-  role: 'asisten' | 'praktikan';
+  role: 'asprak' | 'praktikan';
   /** Ditampilkan di atas daftar dan ikut ter-scroll (mis. kartu sapaan). */
   header?: React.ReactNode;
   /** Jika diisi, daftar hanya menampilkan sesi berstatus ini dan filter disembunyikan (mis. tab Riwayat). */
@@ -61,7 +61,7 @@ export function JadwalList({ role, header, statusTetap, judul = 'Jadwal Praktiku
   const praktikan = useCurrentUser('praktikan');
   const izinPraktikan = useRiwayatIzinPraktikan(praktikan.id);
 
-  // FR-06: praktikan hanya melihat sesi yang berkaitan dengan kelasnya. Asisten melihat semua sesi.
+  // FR-06: praktikan hanya melihat sesi yang berkaitan dengan kelasnya. Asprak melihat semua sesi.
   const sesiList = role === 'praktikan' ? sesiSemua.filter((s) => sesiBerkaitan(s, praktikan)) : sesiSemua;
   const adaKelas = role === 'praktikan' && !!praktikan.kelas;
 
@@ -70,14 +70,14 @@ export function JadwalList({ role, header, statusTetap, judul = 'Jadwal Praktiku
     .sort((a, b) => a.waktuMulai.localeCompare(b.waktuMulai));
 
   const footerUntuk = (s: Sesi): { teks: string; warna: string } => {
-    if (role === 'asisten') {
+    if (role === 'asprak') {
       return { teks: `${getRekapSesi(s.id).length}/${s.jumlahPeserta} praktikan hadir`, warna: s.status === 'dibuka' ? W.green : W.sub };
     }
     if (cekSudahPresensi(s.id, praktikan.id)) return { teks: 'Presensi sudah tercatat', warna: W.green };
     const izin = izinPraktikan.find((i) => i.sesiId === s.id);
     if (izin) {
-      if (izin.status === 'disetujui') return { teks: 'Izin disetujui asisten', warna: W.green };
-      if (izin.status === 'ditolak') return { teks: 'Izin ditolak asisten', warna: W.red };
+      if (izin.status === 'disetujui') return { teks: 'Izin disetujui asprak', warna: W.green };
+      if (izin.status === 'ditolak') return { teks: 'Izin ditolak asprak', warna: W.red };
       return { teks: 'Izin menunggu persetujuan', warna: W.amber };
     }
     if (s.status === 'dibuka') return { teks: 'Ketuk untuk presensi', warna: W.blue };
@@ -126,7 +126,7 @@ export function JadwalList({ role, header, statusTetap, judul = 'Jadwal Praktiku
           <EmptyState
             ikon="kosong"
             judul={kosong?.judul ?? (filter !== 'semua' ? 'Tidak ada sesi' : adaKelas ? `Belum ada jadwal untuk kelas ${praktikan.kelas}` : 'Belum ada jadwal praktikum')}
-            deskripsi={kosong?.deskripsi ?? (filter !== 'semua' ? 'Tidak ada sesi dengan status ini. Coba pilih filter lain.' : adaKelas ? 'Jadwal kelasmu akan muncul di sini setelah asisten menambahkannya.' : 'Jadwal akan muncul di sini setelah ditambahkan.')}
+            deskripsi={kosong?.deskripsi ?? (filter !== 'semua' ? 'Tidak ada sesi dengan status ini. Coba pilih filter lain.' : adaKelas ? 'Jadwal kelasmu akan muncul di sini setelah asprak menambahkannya.' : 'Jadwal akan muncul di sini setelah ditambahkan.')}
           />
         )
       }

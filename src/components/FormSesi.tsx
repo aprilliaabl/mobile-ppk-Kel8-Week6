@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, useWindowDimensions, KeyboardTypeOptions, Pressable } from 'react-native';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
+import { DropdownSelect } from './DropdownSelect';
+import { OPSI_KELAS } from '../constants/masterData';
 import { DataSesi, Sesi } from '../constants/types';
 import { ErrorSesi, FormSesiValues, dariSesi, formKosong, keDataSesi, validasiSesi } from '../constants/validasiSesi';
 import { useLaboratoriumList } from '../constants/laboratoriumStore';
@@ -89,15 +91,27 @@ export function FormSesi({ visible, onClose, sesi, onSubmit }: Props) {
     </View>
   );
 
+  const opsiKelas =
+    v.kelas && !OPSI_KELAS.some((o) => o.value === v.kelas)
+      ? [{ value: v.kelas, label: `${v.kelas} (tersimpan)` }, ...OPSI_KELAS]
+      : OPSI_KELAS;
+
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={sesi ? 'Ubah sesi praktikum' : 'Tambah sesi praktikum'}>
+    <BottomSheet visible={visible} onClose={onClose} title={sesi ? 'Ubah sesi praktikum' : 'Tambah sesi praktikum'} theme="light">
       <ScrollView style={{ maxHeight: height * 0.58 }} contentContainerStyle={{ gap: 14 }} keyboardShouldPersistTaps="handled">
         {Field({ k: 'nama', label: 'Nama praktikum', placeholder: 'Praktikum Basis Data' })}
 
-        <View style={styles.row}>
-          {Field({ k: 'kelas', label: 'Kelas', placeholder: 'IF-2B' })}
-          {Field({ k: 'jumlahPeserta', label: 'Jumlah peserta', placeholder: '24', keyboard: 'number-pad' })}
-        </View>
+        <DropdownSelect
+          label="Kelas"
+          value={v.kelas}
+          placeholder="Pilih kelas (mis. IF-A)"
+          options={opsiKelas}
+          onChange={set('kelas')}
+          error={err.kelas}
+          theme="light"
+        />
+
+        {Field({ k: 'jumlahPeserta', label: 'Jumlah peserta', placeholder: '24', keyboard: 'number-pad' })}
 
         {/* Pilihan Laboratorium Terintegrasi (FR-19) */}
         <View>

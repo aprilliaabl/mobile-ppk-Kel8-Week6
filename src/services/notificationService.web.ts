@@ -20,3 +20,11 @@ export async function registerFCMToken(_uid: string): Promise<{
 export function listenForegroundMessages(): () => void {
   return () => {};
 }
+
+export async function tampilkanNotifikasiLokal(_params: {
+  title: string;
+  body: string;
+  data?: Record<string, string>;
+}): Promise<void> {
+  // Web tidak menampilkan push notifikasi lokal Expo.
+}

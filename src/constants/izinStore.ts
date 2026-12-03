@@ -112,7 +112,7 @@ export async function ajukanIzin(params: {
         kategori: 'PERLU_TINJAUAN',
         rekomendasi: 'Perlu Tinjauan Manual (AI Tidak Tersedia)',
         catatanReferensi:
-          'Klasifikasi otomatis mengalami kendala, namun pengajuan izin tetap tersimpan untuk ditinjau asisten.',
+          'Klasifikasi otomatis mengalami kendala, namun pengajuan izin tetap tersimpan untuk ditinjau asprak.',
       };
     }
 
@@ -162,19 +162,19 @@ export async function ajukanIzin(params: {
 }
 
 /**
- * FR-13: Asisten menyetujui ('disetujui') atau menolak ('ditolak') pengajuan izin yang masih 'pending'.
- * - Hanya pengguna dengan role 'asisten' yang diizinkan.
+ * FR-13: Asprak menyetujui ('disetujui') atau menolak ('ditolak') pengajuan izin yang masih 'pending'.
+ * - Hanya pengguna dengan role 'asprak' yang diizinkan.
  * - Pengajuan yang sudah diproses ('disetujui' / 'ditolak') tidak dapat diproses ulang.
  */
 export async function prosesKeputusanIzin(params: {
   izinId: string;
   keputusan: 'disetujui' | 'ditolak';
-  asisten: Pengguna | undefined;
+  asprak: Pengguna | undefined;
 }): Promise<HasilSubmitIzin> {
-  const { izinId, keputusan, asisten } = params;
+  const { izinId, keputusan, asprak } = params;
 
-  if (!asisten || !asisten.id?.trim() || asisten.role !== 'asisten') {
-    return { ok: false, error: 'Hanya asisten yang berwenang menyetujui atau menolak izin.' };
+  if (!asprak || !asprak.id?.trim() || asprak.role !== 'asprak') {
+    return { ok: false, error: 'Hanya asprak yang berwenang menyetujui atau menolak izin.' };
   }
   if (keputusan !== 'disetujui' && keputusan !== 'ditolak') {
     return { ok: false, error: 'Keputusan tidak valid.' };
@@ -207,7 +207,7 @@ export async function prosesKeputusanIzin(params: {
   inFlightIzin.add(izinId);
   try {
     const diprosesPada = new Date().toISOString();
-    const diprosesOleh = asisten.nama;
+    const diprosesOleh = asprak.nama;
 
     const firestoreDb = db;
     await runTransaction(firestoreDb, async (tx) => {
@@ -219,7 +219,7 @@ export async function prosesKeputusanIzin(params: {
         status: keputusan,
         diprosesOleh,
         diprosesPada,
-        diprosesOlehId: asisten.id,
+        diprosesOlehId: asprak.id,
         updatedAt: serverTimestamp(),
       });
     });
@@ -261,23 +261,23 @@ export async function prosesKeputusanIzin(params: {
 }
 
 /**
- * FR-13: Mengambil daftar pengajuan izin untuk asisten (dapat difilter per sesi).
- * Jika dipanggil oleh non-asisten, mengembalikan array kosong.
+ * FR-13: Mengambil daftar pengajuan izin untuk asprak (dapat difilter per sesi).
+ * Jika dipanggil oleh non-asprak, mengembalikan array kosong.
  */
-export function getDaftarIzinAsisten(sesiId?: string, role: Role = 'asisten'): PengajuanIzin[] {
-  if (role !== 'asisten') return [];
+export function getDaftarIzinAsprak(sesiId?: string, role: Role = 'asprak'): PengajuanIzin[] {
+  if (role !== 'asprak') return [];
   if (!sesiId) return [...izinStore];
   return izinStore.filter((item) => item.sesiId === sesiId);
 }
 
 /**
- * FR-13: Hook real-time daftar pengajuan izin untuk asisten.
+ * FR-13: Hook real-time daftar pengajuan izin untuk asprak.
  */
-export function useDaftarIzinAsisten(sesiId?: string, role: Role = 'asisten'): PengajuanIzin[] {
+export function useDaftarIzinAsprak(sesiId?: string, role: Role = 'asprak'): PengajuanIzin[] {
   const list = useSyncExternalStore(subscribeIzin, getIzinSnapshot, getIzinSnapshot);
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !db || role !== 'asisten') return;
+    if (!isFirebaseConfigured || !db || role !== 'asprak') return;
     const colRef = collection(db, COLLECTIONS.IZIN);
     const q = sesiId ? query(colRef, where('sesiId', '==', sesiId)) : query(colRef);
     const unsubscribe = onSnapshot(
@@ -306,14 +306,14 @@ export function useDaftarIzinAsisten(sesiId?: string, role: Role = 'asisten'): P
         if (changed) emitIzin();
       },
       (err) => {
-        console.warn('[Firestore] Listener daftar izin asisten error:', err);
+        console.warn('[Firestore] Listener daftar izin asprak error:', err);
       }
     );
     return () => unsubscribe();
   }, [sesiId, role]);
 
   return useMemo(() => {
-    if (role !== 'asisten') return [];
+    if (role !== 'asprak') return [];
     if (!sesiId) return list;
     return list.filter((item) => item.sesiId === sesiId);
   }, [list, sesiId, role]);

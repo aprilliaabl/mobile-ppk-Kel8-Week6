@@ -9,6 +9,7 @@ import {
   onMessage,
   onTokenRefresh,
   requestPermission,
+  setBackgroundMessageHandler,
   type RemoteMessage,
 } from '@react-native-firebase/messaging';
 
@@ -81,6 +82,31 @@ async function showLocalNotification(message: RemoteMessage) {
 }
 
 /**
+ * Menampilkan notifikasi lokal untuk event SRS 6
+ * (tagihan denda baru & status pembayaran).
+ */
+export async function tampilkanNotifikasiLokal(params: {
+  title: string;
+  body: string;
+  data?: Record<string, string>;
+}): Promise<void> {
+  if (Platform.OS === 'web') return;
+
+  try {
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: params.title,
+        body: params.body,
+        data: params.data ?? {},
+      },
+      trigger: null,
+    });
+  } catch (err) {
+    console.warn('[Notifikasi] Gagal menampilkan notifikasi lokal:', err);
+  }
+}
+
+/**
  * Meminta izin notifikasi sesuai platform.
  */
 async function requestNotificationPermission(): Promise<boolean> {
@@ -139,9 +165,10 @@ export async function registerFCMToken(uid: string): Promise<{
   permissionGranted: boolean;
   unsubscribeToken: () => void;
 }> {
+  // FCM native tidak dijalankan di web.
   if (!isNativeFirebaseReady()) {
     console.warn(
-      '[FCM] Firebase native belum siap. Pastikan menggunakan development build.',
+      '[FCM] Firebase native belum siap atau platform tidak didukung.',
     );
 
     return {
@@ -150,6 +177,7 @@ export async function registerFCMToken(uid: string): Promise<{
     };
   }
 
+  const messaging = getMsg();
   const permissionGranted = await requestNotificationPermission();
 
   if (!permissionGranted) {
@@ -168,9 +196,7 @@ export async function registerFCMToken(uid: string): Promise<{
     });
   }
 
-  const messaging = getMsg();
   const token = await getToken(messaging);
-
   await saveToken(uid, token);
 
   console.log('[FCM] Token berhasil didaftarkan.');
@@ -224,7 +250,7 @@ export async function izinNotifikasiAktif(): Promise<boolean> {
 }
 
 /**
- * Listener pesan ketika aplikasi sedang terbuka.
+ * Listener pesan ketika aplikasi sedang foreground.
  */
 export function listenForegroundMessages(): () => void {
   if (!isNativeFirebaseReady()) {
@@ -247,5 +273,25 @@ export function listenForegroundMessages(): () => void {
     );
 
     return () => {};
+  }
+}
+
+/**
+ * Listener pesan ketika aplikasi berada di background
+ * atau dihentikan oleh pengguna (bukan force-stop).
+ */
+if (isNativeFirebaseReady()) {
+  try {
+    setBackgroundMessageHandler(getMsg(), async (message) => {
+      console.log(
+        '[FCM] Pesan background diterima:',
+        message.messageId,
+      );
+    });
+  } catch (error) {
+    console.warn(
+      '[FCM] Gagal memasang background handler:',
+      error,
+    );
   }
 }

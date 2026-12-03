@@ -6,7 +6,7 @@
  *
  * Perlu paket Firebase Blaze (bayar sesuai pemakaian; kuota gratis bulanan cukup untuk tugas ini).
  */
-const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
@@ -123,4 +123,56 @@ exports.notifikasiIzin = onDocumentUpdated({ document: 'izin/{izinId}', region: 
     },
     { tipe: 'izin_diputuskan', izinId: event.params.izinId, status: sesudah.status }
   );
+});
+
+exports.notifikasiDendaBaru = onDocumentCreated({ document: 'denda/{dendaId}', region: REGION }, async (event) => {
+  const data = event.data && event.data.data();
+  if (!data || !data.praktikanId) return;
+
+  const nominal = Math.round(Number(data.nominal || 0));
+  await kirim(
+    new Set([data.praktikanId]),
+    {
+      title: 'Tagihan denda baru dibuat',
+      body: `Kamu terlambat ${data.menitKeterlambatan || 1} menit pada ${data.namaSesi}. Tagihan Rp ${nominal.toLocaleString('id-ID')} siap dibayar.`,
+    },
+    { tipe: 'tagihan_baru', tagihanId: event.params.dendaId }
+  );
+});
+
+exports.notifikasiStatusDenda = onDocumentUpdated({ document: 'denda/{dendaId}', region: REGION }, async (event) => {
+  const sebelum = event.data.before.data();
+  const sesudah = event.data.after.data();
+  if (!sebelum || !sesudah || !sesudah.praktikanId) return;
+  if (sebelum.status === sesudah.status) return;
+
+  const nominal = Math.round(Number(sesudah.nominal || 0));
+  if (sesudah.status === 'LUNAS') {
+    await kirim(
+      new Set([sesudah.praktikanId]),
+      {
+        title: 'Pembayaran denda berhasil',
+        body: `Denda ${sesudah.namaSesi} sebesar Rp ${nominal.toLocaleString('id-ID')} telah lunas.`,
+      },
+      { tipe: 'pembayaran_lunas', tagihanId: event.params.dendaId, orderId: String(sesudah.orderIdMidtrans || '') }
+    );
+  } else if (sesudah.status === 'FAILED') {
+    await kirim(
+      new Set([sesudah.praktikanId]),
+      {
+        title: 'Pembayaran denda gagal',
+        body: `Pembayaran denda ${sesudah.namaSesi} (Rp ${nominal.toLocaleString('id-ID')}) gagal atau kedaluwarsa. Coba bayar ulang.`,
+      },
+      { tipe: 'pembayaran_gagal', tagihanId: event.params.dendaId, orderId: String(sesudah.orderIdMidtrans || '') }
+    );
+  } else if (sesudah.status === 'PENDING') {
+    await kirim(
+      new Set([sesudah.praktikanId]),
+      {
+        title: 'Menunggu pembayaran denda',
+        body: `Selesaikan pembayaran denda ${sesudah.namaSesi} sebesar Rp ${nominal.toLocaleString('id-ID')}.`,
+      },
+      { tipe: 'pembayaran_pending', tagihanId: event.params.dendaId, orderId: String(sesudah.orderIdMidtrans || '') }
+    );
+  }
 });

@@ -23,7 +23,7 @@ export function KontrolSesi({
   const [catatan, setCatatan] = useState("");
   const [proses, setProses] = useState<"buka" | "tutup" | null>(null); // mencegah ketukan ganda
   const [gagal, setGagal] = useState<string | null>(null);
-  const jumlahHadir = useRekapSesi(sesi.id, "asisten").length;
+  const jumlahHadir = useRekapSesi(sesi.id, "asprak").length;
 
   const pesanError = (e: unknown) =>
     e instanceof Error
@@ -106,6 +106,7 @@ export function KontrolSesi({
         visible={bukaOpen}
         onClose={() => setBukaOpen(false)}
         title="Buka sesi praktikum?"
+        theme="light"
       >
         <Text style={styles.desc}>
           {sesi.nama} • Kelas {sesi.kelas}. Setelah dibuka, praktikan dapat
@@ -143,6 +144,7 @@ export function KontrolSesi({
         ikon="kunci"
         tone="danger"
         title="Tutup sesi ini?"
+        theme="light"
         message={
           gagal ??
           `${jumlahHadir} dari ${sesi.jumlahPeserta} praktikan sudah presensi. Setelah ditutup, praktikan tidak dapat presensi lagi.`

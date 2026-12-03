@@ -1,49 +1,115 @@
-import { Link, Redirect } from 'expo-router';
-import { createUserWithEmailAndPassword, deleteUser, signOut } from 'firebase/auth';
+import { Redirect, router } from 'expo-router';
+import {
+  createUserWithEmailAndPassword,
+  deleteUser,
+  signOut,
+} from 'firebase/auth';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { AuthShell, FieldInput, KotakGalat, PilihanChip } from '../components/AuthShell';
-import { Button } from '../components/Button';
+import {
+  AuthPrimaryButton,
+  AuthShell,
+  FieldInput,
+  KotakGalat,
+  PRAKTO,
+  PilihanChip,
+} from '../components/AuthShell';
+import { DropdownSelect } from '../components/DropdownSelect';
 import { auth, COLLECTIONS, db, isFirebaseConfigured } from '../config/firebase';
+import { OPSI_KELAS } from '../constants/masterData';
 import { pesanAuth } from '../constants/pesanAuth';
-import { W } from '../constants/warna';
 import { useAuth, type UserRole } from '../contexts/AuthContext';
 
-type Errors = Partial<Record<'nama' | 'nim' | 'email' | 'password' | 'konfirmasi' | 'peran' | 'kode', string>>;
+type Errors = Partial<
+  Record<'nama' | 'nim' | 'email' | 'password' | 'konfirmasi' | 'peran' | 'kode', string>
+>;
 
-/** Kunci dokumen indeks NIM: seragam huruf kecil tanpa karakter yang tidak boleh ada di ID dokumen. */
+/**
+ * Kunci dokumen indeks NIM.
+ * Huruf dibuat lowercase dan "/" diganti "-" agar aman sebagai ID dokumen.
+ */
 const kunciNim = (nim: string) => nim.trim().toLowerCase().replace(/\//g, '-');
 
 export default function Register() {
   const { currentUser } = useAuth();
+
   const [nama, setNama] = useState('');
   const [nim, setNim] = useState('');
   const [kelas, setKelas] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [konfirmasi, setKonfirmasi] = useState('');
+
   const [peran, setPeran] = useState<UserRole[]>(['praktikan']);
   const [kode, setKode] = useState('');
+
   const [err, setErr] = useState<Errors>({});
   const [galat, setGalat] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [sedangMendaftar, setSedangMendaftar] = useState(false);
 
-  if (currentUser) return <Redirect href="/" />;
+  if (currentUser && !sedangMendaftar && !loading) {
+    return <Redirect href="/" />;
+  }
 
-  const togglePeran = (p: UserRole) =>
+  const clearErr = (k: keyof Errors) => {
+    if (err[k]) setErr((p) => ({ ...p, [k]: undefined }));
+    if (galat) setGalat(null);
+  };
+
+  const togglePeran = (p: UserRole) => {
     setPeran((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
+    clearErr('peran');
+  };
+
+  // Validasi real-time kecocokan Ulangi Kata Sandi dengan Kata Sandi.
+  const konfirmasiMismatch = konfirmasi.length > 0 && konfirmasi !== password;
+  const konfirmasiCocok =
+    konfirmasi.length > 0 && password.length >= 6 && konfirmasi === password;
+  const errorKonfirmasi =
+    err.konfirmasi ??
+    (konfirmasiMismatch ? 'Konfirmasi kata sandi tidak cocok.' : undefined);
 
   const validasi = (): Errors => {
     const e: Errors = {};
-    if (nama.trim().length < 3) e.nama = 'Nama minimal 3 karakter.';
-    if (!/^[\w./-]{5,24}$/.test(nim.trim())) e.nim = 'NIM tidak valid (5-24 karakter, tanpa spasi).';
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) e.email = 'Format email tidak valid.';
-    if (password.length < 6) e.password = 'Password minimal 6 karakter.';
-    if (konfirmasi !== password) e.konfirmasi = 'Konfirmasi password tidak sama.';
-    if (peran.length === 0) e.peran = 'Pilih minimal satu peran.';
-    if (peran.includes('asisten') && !kode.trim()) e.kode = 'Kode verifikasi asisten wajib diisi.';
+    const emailNormal = email.trim().toLowerCase();
+
+    if (nama.trim().length < 3) {
+      e.nama = 'Nama minimal 3 karakter.';
+    }
+
+    if (!/^[\w./-]{5,24}$/.test(nim.trim())) {
+      e.nim = 'NIM tidak valid (5-24 karakter, tanpa spasi).';
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormal)) {
+      e.email = 'Format email tidak valid.';
+    }
+
+    if (password.length < 6) {
+      e.password = 'Kata sandi minimal 6 karakter.';
+    }
+
+    if (!konfirmasi) {
+      e.konfirmasi = 'Ulangi kata sandi wajib diisi.';
+    } else if (konfirmasi !== password) {
+      e.konfirmasi = 'Konfirmasi kata sandi tidak cocok.';
+    }
+
+    if (peran.length === 0) {
+      e.peran = 'Pilih minimal satu peran.';
+    }
+
+    if (peran.includes('aslab') && peran.includes('asprak')) {
+      e.peran = 'Pilih salah satu role staf: Aslab atau Asprak.';
+    }
+
+    if ((peran.includes('aslab') || peran.includes('asprak')) && !kode.trim()) {
+      e.kode = 'Kode verifikasi staf wajib diisi.';
+    }
+
     return e;
   };
 
@@ -51,40 +117,58 @@ export default function Register() {
     const e = validasi();
     setErr(e);
     setGalat(null);
+
     if (Object.keys(e).length > 0) return;
+
     if (!isFirebaseConfigured || !auth || !db) {
-      return setGalat('Firebase belum dikonfigurasi. Periksa file .env.');
+      setGalat('Firebase belum dikonfigurasi. Periksa file .env.');
+      return;
     }
 
-    const firestore = db;
-    let dibuat: Awaited<ReturnType<typeof createUserWithEmailAndPassword>>['user'] | null = null;
     setLoading(true);
+    setSedangMendaftar(true);
+
+    const firestore = db;
+    let dibuat: Awaited<ReturnType<typeof createUserWithEmailAndPassword>>['user'] | null =
+      null;
+
     try {
-      const cred = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+      const emailNormal = email.trim().toLowerCase();
+      const nimNormal = nim.trim();
+
+      const cred = await createUserWithEmailAndPassword(auth, emailNormal, password);
       dibuat = cred.user;
 
-      // Profil dan indeks NIM ditulis atomik. Indeks NIM bersifat create-only, sehingga NIM ganda ditolak server.
       const batch = writeBatch(firestore);
-      batch.set(doc(firestore, COLLECTIONS.NIM_INDEX, kunciNim(nim)), {
+
+      batch.set(doc(firestore, COLLECTIONS.NIM_INDEX, kunciNim(nimNormal)), {
         uid: cred.user.uid,
-        nim: nim.trim(),
+        nim: nimNormal,
         createdAt: serverTimestamp(),
       });
+
       batch.set(doc(firestore, COLLECTIONS.USERS, cred.user.uid), {
         uid: cred.user.uid,
         nama: nama.trim(),
-        nim: nim.trim(),
-        email: email.trim().toLowerCase(),
+        nim: nimNormal,
+        email: emailNormal,
         ...(kelas.trim() ? { kelas: kelas.trim().toUpperCase() } : {}),
         roles: peran,
         accountStatus: 'active',
-        ...(peran.includes('asisten') ? { kodeAsisten: kode.trim() } : {}),
+        ...(peran.includes('aslab') ? { kodeAslab: kode.trim() } : {}),
+        ...(peran.includes('asprak') ? { kodeAsprak: kode.trim() } : {}),
         createdAt: serverTimestamp(),
       });
+
       await batch.commit();
-      // Setelah profil tersimpan, AuthContext memuat akun dan Redirect di atas membawa pengguna masuk.
+      await signOut(auth);
+
+      setSedangMendaftar(false);
+      setLoading(false);
+      router.replace('/login');
     } catch (error) {
       console.error('Registration error:', error);
+
       if (dibuat) {
         try {
           await deleteUser(dibuat);
@@ -92,13 +176,34 @@ export default function Register() {
           await signOut(auth).catch(() => {});
         }
       }
-      const code = typeof error === 'object' && error && 'code' in error ? String((error as { code: unknown }).code) : '';
+
+      setSedangMendaftar(false);
+
+      const code =
+        typeof error === 'object' && error && 'code' in error
+          ? String((error as { code: unknown }).code)
+          : '';
+
       if (code.includes('permission-denied')) {
-        setGalat(
-          peran.includes('asisten')
-            ? 'Pendaftaran ditolak. Periksa kode verifikasi asisten, dan pastikan NIM belum pernah didaftarkan.'
-            : 'Pendaftaran ditolak. NIM ini kemungkinan sudah pernah didaftarkan.'
-        );
+        if (peran.includes('aslab')) {
+          setGalat(
+            'Pendaftaran Aslab ditolak. Periksa kode verifikasi Aslab dan pastikan NIM belum pernah didaftarkan.'
+          );
+        } else if (peran.includes('asprak')) {
+          setGalat(
+            'Pendaftaran Asprak ditolak. Periksa kode verifikasi Asprak dan pastikan NIM belum pernah didaftarkan.'
+          );
+        } else {
+          setGalat(
+            'Pendaftaran ditolak oleh Firebase. Pastikan NIM belum pernah didaftarkan dan Security Rules sudah sesuai.'
+          );
+        }
+      } else if (code.includes('email-already-in-use')) {
+        setGalat('Email tersebut sudah memiliki akun. Silakan masuk melalui tab Masuk.');
+      } else if (code.includes('invalid-email')) {
+        setGalat('Format email tidak valid.');
+      } else if (code.includes('weak-password')) {
+        setGalat('Kata sandi terlalu lemah. Gunakan minimal 6 karakter.');
       } else {
         setGalat(pesanAuth(error));
       }
@@ -108,50 +213,181 @@ export default function Register() {
   };
 
   return (
-    <AuthShell judul="Buat Akun" subjudul="Satu akun untuk semua praktikum kamu">
+    <AuthShell
+      mode="register"
+      judul="Buat akun praktikum"
+      subjudul="Satu akun untuk jadwal, presensi, izin, dan tagihan praktikum."
+    >
       {!!galat && <KotakGalat pesan={galat} />}
-      <FieldInput label="Nama Lengkap" value={nama} onChangeText={setNama} placeholder="Nama sesuai KRS" autoCapitalize="words" error={err.nama} editable={!loading} />
-      <FieldInput label="NIM" value={nim} onChangeText={setNim} placeholder="24060123140001" error={err.nim} editable={!loading} hint="NIM dipakai aslab untuk memasukkanmu ke laboratorium." />
-      <FieldInput label="Email" value={email} onChangeText={setEmail} placeholder="nama@students.undip.ac.id" keyboardType="email-address" error={err.email} editable={!loading} />
-      <FieldInput label="Password" value={password} onChangeText={setPassword} placeholder="Minimal 6 karakter" secure error={err.password} editable={!loading} />
-      <FieldInput label="Ulangi Password" value={konfirmasi} onChangeText={setKonfirmasi} placeholder="Ketik ulang password" secure error={err.konfirmasi} editable={!loading} />
 
-      <View style={{ gap: 8 }}>
-        <Text style={styles.label}>Peran (boleh dua-duanya)</Text>
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>PERAN PENGGUNA</Text>
         <View style={styles.chips}>
-          <PilihanChip label="Praktikan" aktif={peran.includes('praktikan')} onPress={() => togglePeran('praktikan')} disabled={loading} />
-          <PilihanChip label="Asisten" aktif={peran.includes('asisten')} onPress={() => togglePeran('asisten')} disabled={loading} />
+          <PilihanChip
+            label="Praktikan"
+            aktif={peran.includes('praktikan')}
+            onPress={() => togglePeran('praktikan')}
+            disabled={loading}
+          />
+          <PilihanChip
+            label="Asprak"
+            aktif={peran.includes('asprak')}
+            onPress={() => togglePeran('asprak')}
+            disabled={loading}
+          />
+          <PilihanChip
+            label="Aslab"
+            aktif={peran.includes('aslab')}
+            onPress={() => togglePeran('aslab')}
+            disabled={loading}
+          />
         </View>
         {!!err.peran && <Text style={styles.error}>{err.peran}</Text>}
-        <Text style={styles.hint}>Pilih keduanya bila kamu praktikan di satu mata kuliah dan asisten di mata kuliah lain.</Text>
+        <Text style={styles.hint}>
+          Pilih role sesuai kewenangan akun. Role Aslab dan Asprak membutuhkan kode verifikasi.
+        </Text>
       </View>
+
+      <FieldInput
+        label="Nama Lengkap"
+        value={nama}
+        onChangeText={(t) => {
+          setNama(t);
+          clearErr('nama');
+        }}
+        placeholder="Nama sesuai KRS"
+        autoCapitalize="words"
+        leadingIcon="orang"
+        error={err.nama}
+        editable={!loading}
+      />
+
+      <FieldInput
+        label="NIM"
+        value={nim}
+        onChangeText={(t) => {
+          setNim(t);
+          clearErr('nim');
+        }}
+        placeholder="24060123140001"
+        leadingIcon="kartu"
+        error={err.nim}
+        editable={!loading}
+        hint="NIM dipakai aslab untuk memasukkanmu ke laboratorium."
+      />
+
+      <FieldInput
+        label="Email Kampus / Aktif"
+        value={email}
+        onChangeText={(t) => {
+          setEmail(t);
+          clearErr('email');
+        }}
+        placeholder="nama@students.undip.ac.id"
+        keyboardType="email-address"
+        leadingIcon="email"
+        error={err.email}
+        editable={!loading}
+        hint="Gunakan email yang aktif. Tidak harus @students.undip.ac.id."
+      />
+
+      <FieldInput
+        label="Kata Sandi"
+        value={password}
+        onChangeText={(t) => {
+          setPassword(t);
+          clearErr('password');
+          clearErr('konfirmasi');
+        }}
+        placeholder="Minimal 6 karakter"
+        secure
+        leadingIcon="kunci"
+        error={err.password}
+        hint={
+          password.length > 0 && password.length < 6
+            ? `Kurang ${6 - password.length} karakter lagi.`
+            : undefined
+        }
+        editable={!loading}
+      />
+
+      <FieldInput
+        label="Ulangi Kata Sandi"
+        value={konfirmasi}
+        onChangeText={(t) => {
+          setKonfirmasi(t);
+          clearErr('konfirmasi');
+        }}
+        placeholder="Ketik ulang kata sandi"
+        secure
+        leadingIcon="kunci"
+        error={errorKonfirmasi}
+        successMessage={konfirmasiCocok ? 'Kata sandi cocok.' : undefined}
+        editable={!loading}
+      />
 
       {peran.includes('praktikan') && (
-        <FieldInput label="Kelas (opsional)" value={kelas} onChangeText={setKelas} placeholder="IF-2B" autoCapitalize="characters" editable={!loading} hint="Bisa dikosongkan; aslab dapat mengisinya saat distribusi laboratorium." />
-      )}
-      {peran.includes('asisten') && (
-        <FieldInput label="Kode Verifikasi Asisten" value={kode} onChangeText={setKode} placeholder="Kode dari aslab" secure error={err.kode} editable={!loading} hint="Minta kode ini ke koordinator aslab. Tanpa kode yang benar, pendaftaran asisten ditolak." />
+        <DropdownSelect
+          theme="light"
+          label="Kelas (opsional)"
+          value={kelas}
+          placeholder="Pilih kelas (mis. IF-A)"
+          options={OPSI_KELAS}
+          onChange={setKelas}
+          allowClear
+          clearLabel="Kosongkan kelas"
+          disabled={loading}
+          hint="Bisa dikosongkan; aslab dapat mengisinya saat distribusi laboratorium."
+        />
       )}
 
-      <Button label={loading ? 'Mendaftarkan...' : 'Daftar'} onPress={daftar} disabled={loading} />
-      <View style={styles.baris}>
-        <Text style={styles.sub}>Sudah punya akun? </Text>
-        <Link href="/login" asChild>
-          <Pressable disabled={loading}>
-            <Text style={styles.link}>Masuk di sini</Text>
-          </Pressable>
-        </Link>
-      </View>
+      {(peran.includes('aslab') || peran.includes('asprak')) && (
+        <FieldInput
+          label="Kode Verifikasi Staf"
+          value={kode}
+          onChangeText={(t) => {
+            setKode(t);
+            clearErr('kode');
+          }}
+          placeholder="Kode dari koordinator"
+          secure
+          leadingIcon="kunciStaf"
+          error={err.kode}
+          editable={!loading}
+          hint="Kode diperlukan untuk mendaftarkan role Aslab atau Asprak."
+        />
+      )}
+
+      <AuthPrimaryButton
+        label={loading ? 'Mendaftarkan...' : 'Daftar Akun'}
+        onPress={() => void daftar()}
+        disabled={loading}
+        showArrow={!loading}
+      />
     </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 13, fontWeight: '700', color: W.text },
-  chips: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  error: { fontSize: 12, color: W.red, fontWeight: '600' },
-  hint: { fontSize: 12, color: W.sub, lineHeight: 17 },
-  baris: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  sub: { color: W.sub, fontSize: 14 },
-  link: { color: W.blue, fontWeight: '700', fontSize: 14 },
+  section: { gap: 8 },
+  sectionLabel: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    color: PRAKTO.sub,
+  },
+  chips: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  error: {
+    fontSize: 12,
+    color: PRAKTO.red,
+    fontWeight: '600',
+  },
+  hint: {
+    fontSize: 12,
+    color: PRAKTO.sub,
+    lineHeight: 17,
+  },
 });

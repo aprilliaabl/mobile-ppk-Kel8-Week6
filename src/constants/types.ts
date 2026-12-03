@@ -34,14 +34,14 @@ export interface Sesi {
   waktuSelesai: string;
   status: StatusSesi;
   jumlahPeserta: number;
-  /** Pesan dari asisten yang diisi saat membuka sesi. */
+  /** Pesan dari asprak yang diisi saat membuka sesi. */
   catatan?: string;
-  /** Waktu sesi dibuka / ditutup oleh asisten (ISO). */
+  /** Waktu sesi dibuka / ditutup oleh asprak (ISO). */
   dibukaPada?: string;
   ditutupPada?: string;
 }
 
-export type Role = "asisten" | "praktikan";
+export type Role = "aslab" | "asprak" | "praktikan";
 
 /** Profil pengguna yang sedang login untuk salah satu peran aktifnya. */
 export interface Pengguna {
@@ -80,6 +80,7 @@ export type StatusTagihanDenda =
   | 'BELUM_DIBAYAR'
   | 'PENDING'
   | 'LUNAS'
+  | 'FAILED'
   | 'DIBEBASKAN';
 
 export interface TagihanDenda {
@@ -95,15 +96,44 @@ export interface TagihanDenda {
   nominal: number;
   status: StatusTagihanDenda;
   alasan: string;
+  alasanPembebasan?: string;
   menitKeterlambatan: number;
   tanggalTagihan: string;
   createdAtIso: string;
   dibayarPada?: string;
   orderIdMidtrans?: string;
   snapToken?: string;
+  snapRedirectUrl?: string;
+  metodePembayaran?: string;
+  midtransTransactionId?: string;
+  midtransStatus?: string;
+  updatedAtIso?: string;
 }
 
-/** Satu baris rekap kehadiran yang ditampilkan asisten. */
+/** Catatan transaksi pembayaran denda melalui Midtrans Sandbox (FR-17, FR-18). */
+export interface RiwayatPembayaran {
+  id: string;
+  orderIdMidtrans: string;
+  tagihanId: string;
+  praktikanId: string;
+  namaPraktikan: string;
+  sesiId: string;
+  namaSesi: string;
+  kelas: string;
+  nominal: number;
+  tanggalTagihan: string;
+  waktuTransaksiIso: string;
+  waktuSelesaiIso?: string;
+  dibayarPada?: string;
+  status: StatusTagihanDenda;
+  metodePembayaran?: string;
+  midtransTransactionId?: string;
+  midtransStatus?: string;
+  snapRedirectUrl?: string;
+  updatedAtIso?: string;
+}
+
+/** Satu baris rekap kehadiran yang ditampilkan asprak. */
 export interface BarisRekap {
   id: string;
   nama: string;
@@ -133,11 +163,11 @@ export interface KlasifikasiAI {
   scores: number[] | null;
   scoreType: string;
   experimental: boolean;
-  /** Kategori konteks alasan sebagai referensi bagi asisten */
+  /** Kategori konteks alasan sebagai referensi bagi asprak */
   kategori: KategoriIzinAI;
   /** Ringkasan rekomendasi AI (hanya referensi, tidak mengubah status izin) */
   rekomendasi: string;
-  /** Catatan penjelasan hasil klasifikasi untuk asisten */
+  /** Catatan penjelasan hasil klasifikasi untuk asprak */
   catatanReferensi: string;
 }
 
@@ -160,7 +190,7 @@ export interface PengajuanIzin {
   diprosesPada?: string;
 }
 
-/** Data yang diisi asisten pada form tambah/ubah sesi. */
+/** Data yang diisi asprak pada form tambah/ubah sesi. */
 export type DataSesi = Pick<
   Sesi,
   | "nama"

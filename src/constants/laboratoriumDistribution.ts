@@ -84,9 +84,9 @@ const HEADER_ASLI: Record<JenisImpor, string[]> = {
 };
 
 const CONTOH: Record<JenisImpor, string> = {
-  laboratorium: 'LAB-01,Lab Pemrograman,Gedung E,2,-7.047909,110.440866,25,15,Laboratorium praktikum',
-  praktikan: '24060123140001,Didi Pratama,IF-2B,LAB-01',
-  asprak: '24060122140010,Siti Aminah,IF-2B,LAB-01',
+  laboratorium: 'LAB-INFORMATIKA-B,Lab Informatika B,Gedung E FSM UNDIP,2,-7.0482375,110.44072,25,15,Lab Informatika B - Gedung E FSM UNDIP Lantai 2',
+  praktikan: '24060123140001,Didi Pratama,IF-A,LAB-INFORMATIKA-B',
+  asprak: '24060122140010,Siti Aminah,IF-A,LAB-INFORMATIKA-B',
 };
 
 export const NAMA_TEMPLAT: Record<JenisImpor, string> = {
@@ -110,7 +110,6 @@ export function parseCSV(text: string): string[][] {
   let cell = '';
   let quoted = false;
   const src = text.replace(/^\uFEFF/, '');
-  // Deteksi pemisah: titik koma (Excel regional Indonesia) atau koma.
   const baris1 = src.split(/\r?\n/)[0] ?? '';
   const sep = (baris1.match(/;/g)?.length ?? 0) > (baris1.match(/,/g)?.length ?? 0) ? ';' : ',';
 
@@ -196,7 +195,6 @@ export function validasiBaris(
   for (const k of KOLOM[jenis]) {
     if (k.wajib && !v[k.key]?.trim()) errors.push(`${k.label} wajib diisi.`);
   }
-  // Baris lain yang masih dipertimbangkan (bukan yang ditolak) dan muncul lebih dulu.
   const sebelumnya = lain.filter((r) => r.id !== row.id && r.rowNumber < row.rowNumber && r.status !== 'rejected');
 
   if (jenis === 'laboratorium') {
@@ -236,17 +234,18 @@ export function validasiBaris(
   const lab = kodeLab ? konteks.labs.find((l) => normalkanKodeLab(l.kode) === kodeLab) : undefined;
   if (kodeLab && !lab) errors.push(`Laboratorium ${kodeLab} tidak ditemukan.`);
 
-  const role: Role = jenis === 'asprak' ? 'asisten' : 'praktikan';
+  const role: Role = jenis === 'asprak' ? 'asprak' : 'praktikan';
   if (nim) {
     const user = konteks.users.find((u) => u.nim.trim().toLowerCase() === nim.toLowerCase());
     if (!user) errors.push(`NIM ${nim} belum terdaftar di aplikasi. Minta yang bersangkutan mendaftar dulu.`);
     else {
-      if (!user.roles.includes(role)) {
-        errors.push(
-          role === 'asisten'
-            ? `Akun ${user.nama} belum terdaftar sebagai asisten.`
-            : `Akun ${user.nama} tidak memiliki peran praktikan.`
-        );
+      // Jika mendaftarkan asprak, terima jika punya role asprak ATAU praktikan ATAU aslab
+      const punyaRole = role === 'asprak' 
+        ? (user.roles.includes('asprak') || user.roles.includes('praktikan') || user.roles.includes('aslab'))
+        : user.roles.includes('praktikan');
+
+      if (!punyaRole) {
+        errors.push(`Akun ${user.nama} tidak memiliki peran ${role}.`);
       }
       if (v.nama && user.nama.trim().toLowerCase() !== v.nama.trim().toLowerCase()) {
         warnings.push(`Nama di file berbeda dari akun (${user.nama}).`);
@@ -267,7 +266,6 @@ export function validasiBaris(
 export function validasiSemua(rows: ImportRow[], jenis: JenisImpor, konteks: KonteksValidasi): ImportRow[] {
   return rows.map((r) => {
     const { errors, warnings } = validasiBaris(r, jenis, konteks, rows);
-    // Baris yang sebelumnya diterima tetapi sekarang bermasalah kembali ke tinjauan.
     const status = r.status === 'accepted' && errors.length > 0 ? 'review' : r.status;
     return { ...r, errors, warnings, status };
   });
@@ -307,7 +305,8 @@ export async function muatSemuaAnggota(): Promise<Anggota[]> {
       nim: String(x.nim ?? ''),
       nama: String(x.nama ?? ''),
       kelas: String(x.kelas ?? ''),
-      role: x.role === 'asisten' ? 'asisten' : 'praktikan',
+      // PERBAIKAN: Jangan paksa jadi praktikan. Baca role apa adanya dari Firestore.
+      role: (x.role as Role) || 'praktikan',
     } as Anggota;
   });
 }
@@ -318,7 +317,6 @@ export async function muatSemuaAnggota(): Promise<Anggota[]> {
 
 export const idAnggota = (laboratoriumId: string, userId: string) => `${laboratoriumId}_${userId}`;
 
-/** Menjalankan penulisan dalam beberapa batch (batas Firestore 500 operasi). */
 async function jalankanBatch(operasi: ((b: WriteBatch) => void)[]) {
   const firestore = ambilDb();
   for (let i = 0; i < operasi.length; i += 400) {
@@ -328,7 +326,6 @@ async function jalankanBatch(operasi: ((b: WriteBatch) => void)[]) {
   }
 }
 
-/** FR-03 (bulk): membuat laboratorium dari baris yang diterima, seluruhnya untuk satu mata kuliah. */
 export async function buatLabBulk(rows: ImportRow[], mataKuliah: string): Promise<HasilBaris[]> {
   const firestore = ambilDb();
   if (!mataKuliah.trim()) throw new GalatImpor('Mata kuliah wajib diisi.');
@@ -381,7 +378,7 @@ function dokAnggota(firestore: ReturnType<typeof ambilDb>, m: MasukanAnggota) {
       laboratoriumId: m.lab.id,
       nim: m.user.nim,
       nama: m.user.nama,
-      role: m.role,
+      role: m.role, // Menggunakan role dari parameter (asprak/praktikan)
       kelas: m.kelas.trim().toUpperCase(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -389,12 +386,18 @@ function dokAnggota(firestore: ReturnType<typeof ambilDb>, m: MasukanAnggota) {
   };
 }
 
-/** FR-04 (single): memasukkan satu praktikan/asprak ke laboratorium. */
 export async function tambahAnggota(m: MasukanAnggota, sudahAda: Anggota[]): Promise<void> {
   const firestore = ambilDb();
-  if (!m.user.roles.includes(m.role)) {
-    throw new GalatImpor(m.role === 'asisten' ? 'Akun ini belum terdaftar sebagai asisten.' : 'Akun ini tidak memiliki peran praktikan.');
+  
+  // Validasi role
+  const punyaRole = 
+    (m.role === 'asprak' && (m.user.roles.includes('asprak') || m.user.roles.includes('praktikan') || m.user.roles.includes('aslab'))) ||
+    (m.role === 'praktikan' && m.user.roles.includes('praktikan'));
+
+  if (!punyaRole) {
+    throw new GalatImpor(`Akun ${m.user.nama} tidak memiliki peran ${m.role} yang sesuai.`);
   }
+
   if (m.role === 'praktikan' && !m.kelas.trim()) throw new GalatImpor('Kelas praktikan wajib diisi.');
   if (sudahAda.some((a) => a.userId === m.user.uid && a.laboratoriumId === m.lab.id)) {
     throw new GalatImpor('Sudah terdaftar di laboratorium ini. Gunakan fitur pindah untuk memindahkannya.');
@@ -403,14 +406,13 @@ export async function tambahAnggota(m: MasukanAnggota, sudahAda: Anggota[]): Pro
   await jalankanBatch([(b) => b.set(ref, data)]);
 }
 
-/** FR-04 (bulk): memasukkan banyak anggota dari baris yang diterima. */
 export async function tambahAnggotaBulk(
   rows: ImportRow[],
   jenis: Exclude<JenisImpor, 'laboratorium'>,
   konteks: KonteksValidasi
 ): Promise<HasilBaris[]> {
   const firestore = ambilDb();
-  const role: Role = jenis === 'asprak' ? 'asisten' : 'praktikan';
+  const role: Role = jenis === 'asprak' ? 'asprak' : 'praktikan';
   const diterima = rows.filter((r) => r.status === 'accepted' && r.errors.length === 0);
   if (diterima.length === 0) throw new GalatImpor('Tidak ada baris yang diterima.');
 
@@ -435,7 +437,6 @@ export async function tambahAnggotaBulk(
   return hasil;
 }
 
-/** FR-04: memindahkan anggota (praktikan atau asprak) ke laboratorium lain dalam satu batch. */
 export async function pindahkanAnggota(
   anggota: Anggota,
   labTujuan: Laboratorium,

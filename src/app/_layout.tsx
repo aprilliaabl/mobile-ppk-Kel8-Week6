@@ -7,9 +7,9 @@ import FCMInitializer from '../components/FCMInitializer';
 import { W } from '../constants/warna';
 import { AuthProvider } from '../contexts/AuthContext';
 
-// Seluruh aplikasi memakai tema hitam yang sama.
+// Seluruh aplikasi memakai tema Prakto terang yang konsisten.
 if (typeof Appearance.setColorScheme === 'function') {
-  Appearance.setColorScheme('dark');
+  Appearance.setColorScheme('light');
 }
 
 export default function RootLayout() {
@@ -18,7 +18,7 @@ export default function RootLayout() {
       {/* Inisialisasi layanan Firebase Cloud Messaging */}
       <FCMInitializer />
 
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
 
       <Stack
         screenOptions={{
@@ -29,7 +29,8 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="login" />
         <Stack.Screen name="register" />
-        <Stack.Screen name="asisten" />
+        <Stack.Screen name="aslab" />
+        <Stack.Screen name="asprak" />
         <Stack.Screen name="praktikan" />
       </Stack>
     </AuthProvider>

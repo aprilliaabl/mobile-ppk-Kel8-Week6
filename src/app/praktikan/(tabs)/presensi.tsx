@@ -10,17 +10,13 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PRAKTO } from '../../../components/AuthShell';
 import { Button } from '../../../components/Button';
 import { ConfirmModal } from '../../../components/ConfirmModal';
 import { EmptyState } from '../../../components/EmptyState';
-import { HeaderCard } from '../../../components/HeaderCard';
 import { Ikon } from '../../../components/Ikon';
-import { InfoRow } from '../../../components/InfoRow';
 import { PetaLokasiPresensi } from '../../../components/PetaLokasiPresensi';
 import { ErrorState, LoadingState } from '../../../components/StateView';
-import { StatusBadge } from '../../../components/StatusBadge';
-import { muatUlangSesi, sesiBerkaitan, useSesiList, useSesiStatus } from '../../../constants/sesiStore';
-import { useCurrentUser } from '../../../hooks/use-current-user';
 import {
   formatJamRentang,
   formatTanggal,
@@ -36,20 +32,26 @@ import {
   submitPresensi,
   usePresensiPraktikanSesi,
 } from '../../../constants/presensiStore';
+import {
+  muatUlangSesi,
+  sesiBerkaitan,
+  useSesiList,
+  useSesiStatus,
+} from '../../../constants/sesiStore';
 import { validasiSyaratPresensi } from '../../../constants/validasiPresensi';
-import { MAX_W, W } from '../../../constants/warna';
+import { useCurrentUser } from '../../../hooks/use-current-user';
 import { useLokasiPresensi } from '../../../hooks/use-lokasi-presensi';
 
 /**
- * FR-17 & FR-18: Halaman Presensi Khusus dengan Validasi Sesi, Lokasi (GPS & MapView),
- * dan Pencegahan Presensi Ganda.
+ * FR-17 & FR-18: Halaman Presensi Praktikan bertema Prakto dengan Verifikasi Geofence,
+ * OpenStreetMap, dan Validasi Keterlambatan / Denda SRS 5.
  */
 export default function HalamanPresensiPraktikan() {
   const { sesiId: paramSesiId } = useLocalSearchParams<{ sesiId?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const lebar = width >= 820;
+  const lebar = width >= 860;
 
   const praktikan = useCurrentUser('praktikan');
   const semuaSesi = useSesiList();
@@ -65,7 +67,6 @@ export default function HalamanPresensiPraktikan() {
     bukaPengaturanIzin,
   } = useLokasiPresensi();
 
-  // Filter hanya sesi yang berkaitan dengan kelas praktikan (FR-06)
   const sesiKelas = useMemo(
     () =>
       semuaSesi
@@ -75,9 +76,7 @@ export default function HalamanPresensiPraktikan() {
   );
 
   const [manualId, setManualId] = useState<string | null>(null);
-  const [lastParamId, setLastParamId] = useState<string | undefined>(
-    paramSesiId
-  );
+  const [lastParamId, setLastParamId] = useState<string | undefined>(paramSesiId);
   const [setuju, setSetuju] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -91,7 +90,6 @@ export default function HalamanPresensiPraktikan() {
 
   const selectedId = manualId ?? paramSesiId ?? '';
 
-  // Tentukan sesi aktif yang sedang dipilih
   const sesi = useMemo(() => {
     if (selectedId) {
       const dariSemua = semuaSesi.find((s) => s.id === selectedId);
@@ -117,7 +115,6 @@ export default function HalamanPresensiPraktikan() {
   const sudahIzin = !!catatanIzin;
   const milikKelas = sesi ? sesiBerkaitan(sesi, praktikan) : true;
 
-  // FR-18: Evaluasi 3 syarat presensi (Sesi, Lokasi/Radius, dan Status Kehadiran)
   const validasi = useMemo(
     () =>
       validasiSyaratPresensi({
@@ -194,72 +191,95 @@ export default function HalamanPresensiPraktikan() {
     );
   }
 
+  const sesiStatusBadge = !sesi
+    ? null
+    : sesi.status === 'dibuka'
+    ? { label: 'DIBUKA', bg: PRAKTO.emeraldSoft, fg: PRAKTO.primary }
+    : sesi.status === 'belum_dibuka'
+    ? { label: 'MENUNGGU', bg: PRAKTO.track, fg: PRAKTO.sub }
+    : { label: 'DITUTUP', bg: PRAKTO.redSoft, fg: PRAKTO.red };
+
+  const kembali = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/praktikan/beranda' as never);
+  };
+
   return (
     <ScrollView
       style={styles.root}
       contentContainerStyle={[
         styles.scroll,
-        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 28 },
+        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32 },
       ]}
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.inner}>
-        <HeaderCard
-          badge="HALAMAN PRESENSI"
-          title="Presensi Praktikum"
-          subtitle={`${praktikan.nama}${
-            praktikan.nim ? ` (${praktikan.nim})` : ''
-          } • Kelas ${praktikan.kelas ?? '-'}`}
-        >
-          {sesiKelas.length > 0 && (
-            <>
-              <Text style={styles.label}>PILIH SESI PRAKTIKUM</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chipsRow}
-              >
-                {sesiKelas.map((item) => {
-                  const aktif = item.id === sesi?.id;
-                  const hadirItem = !!cekSudahPresensi(item.id, praktikan.id);
-                  return (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => pilihSesi(item.id)}
-                      style={[
-                        styles.chip,
-                        aktif && styles.chipAktif,
-                        !aktif && item.status === 'dibuka' && styles.chipBuka,
-                      ]}
-                      accessibilityRole="button"
-                    >
-                      <View
-                        style={[
-                          styles.dot,
-                          {
-                            backgroundColor: hadirItem
-                              ? W.green
-                              : item.status === 'dibuka'
-                              ? W.green
-                              : item.status === 'ditutup'
-                              ? W.red
-                              : W.sub,
-                          },
-                        ]}
-                      />
-                      <Text
-                        style={[styles.chipText, aktif && styles.chipTextAktif]}
-                      >
-                        {item.nama.replace('Praktikum ', '')} (
-                        {formatTanggal(item.waktuMulai)})
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </>
+        {/* Header Bar */}
+        <View style={styles.topHeader}>
+          <Pressable
+            onPress={kembali}
+            accessibilityRole="button"
+            accessibilityLabel="Kembali"
+            style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.75 }]}
+          >
+            <Ikon nama="kembali" size={20} color={PRAKTO.text} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.topTitle}>Presensi Praktikum</Text>
+            <Text style={styles.topSub}>Verifikasi Geofence Laboratorium</Text>
+          </View>
+          {sesiStatusBadge && (
+            <View style={[styles.topBadge, { backgroundColor: sesiStatusBadge.bg }]}>
+              <Text style={[styles.topBadgeText, { color: sesiStatusBadge.fg }]}>
+                {sesiStatusBadge.label}
+              </Text>
+            </View>
           )}
-        </HeaderCard>
+        </View>
+
+        {/* Pemilih Sesi Horizontal */}
+        {sesiKelas.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsRow}
+          >
+            {sesiKelas.map((item) => {
+              const aktif = item.id === sesi?.id;
+              const hadirItem = !!cekSudahPresensi(item.id, praktikan.id);
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => pilihSesi(item.id)}
+                  style={[
+                    styles.chip,
+                    aktif && styles.chipAktif,
+                    !aktif && item.status === 'dibuka' && styles.chipBuka,
+                  ]}
+                  accessibilityRole="button"
+                >
+                  <View
+                    style={[
+                      styles.dot,
+                      {
+                        backgroundColor: aktif
+                          ? '#FFFFFF'
+                          : hadirItem || item.status === 'dibuka'
+                          ? PRAKTO.green
+                          : item.status === 'ditutup'
+                          ? PRAKTO.red
+                          : PRAKTO.muted,
+                      },
+                    ]}
+                  />
+                  <Text style={[styles.chipText, aktif && styles.chipTextAktif]}>
+                    {item.nama.replace('Praktikum ', '')} ({formatTanggal(item.waktuMulai)})
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
 
         {!sesi ? (
           <View style={styles.card}>
@@ -269,7 +289,7 @@ export default function HalamanPresensiPraktikan() {
               deskripsi={
                 praktikan.kelas
                   ? `Belum ada jadwal praktikum yang terdaftar untuk kelas ${praktikan.kelas}.`
-                  : 'Jadwal sesi praktikum akan muncul di sini setelah ditambahkan oleh asisten.'
+                  : 'Jadwal sesi praktikum akan muncul di sini setelah ditambahkan oleh asprak.'
               }
             />
           </View>
@@ -287,308 +307,350 @@ export default function HalamanPresensiPraktikan() {
             />
           </View>
         ) : (
-          <View style={[styles.columns, lebar && styles.columnsWide]}>
-            {/* Kolom Kiri: Ringkasan Sesi, Peta Lokasi & Geofence Laboratorium */}
-            <View style={[styles.card, lebar && { flex: 1 }]}>
-              <View style={styles.cardHeader}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.sectionBadge}>SESI & LABORATORIUM</Text>
-                  <Text style={styles.sesiTitle}>{sesi.nama}</Text>
-                </View>
-                <StatusBadge status={sesi.status} />
+          <View style={{ gap: 14 }}>
+            {/* Heading Sesi */}
+            <View style={styles.sesiHeadBlock}>
+              <View style={styles.metaLine}>
+                <Text style={styles.metaCode}>
+                  {lab?.kode ?? 'SESI'} • KELAS {sesi.kelas}
+                </Text>
+                <Text style={styles.metaTime}>
+                  {formatJamRentang(sesi.waktuMulai, sesi.waktuSelesai)}
+                </Text>
               </View>
-
-              <InfoRow ikon="grup" label="Kelas" value={sesi.kelas} />
-              <InfoRow
-                ikon="jadwal"
-                label="Tanggal"
-                value={formatTanggalPanjang(sesi.waktuMulai)}
-              />
-              <InfoRow
-                ikon="jam"
-                label="Waktu"
-                value={formatJamRentang(sesi.waktuMulai, sesi.waktuSelesai)}
-              />
-              <InfoRow
-                ikon="lokasi"
-                label="Laboratorium"
-                value={
-                  lab
-                    ? `${lab.nama} (Radius maks. ${lab.radius}m)`
-                    : sesi.ruang
-                }
-              />
-
+              <Text style={styles.sesiTitle}>{sesi.nama}</Text>
+              <Text style={styles.sesiLoc}>
+                {lab
+                  ? `${lab.nama} • ${lab.gedung} (Toleransi ${lab.gracePeriodMinutes ?? 15} mnt)`
+                  : sesi.ruang}{' '}
+                • {formatTanggalPanjang(sesi.waktuMulai)}
+              </Text>
               {!!sesi.catatan && (
                 <View style={styles.noteBox}>
-                  <Text style={styles.noteLabel}>CATATAN ASISTEN</Text>
+                  <Text style={styles.noteLabel}>CATATAN ASPRAK</Text>
                   <Text style={styles.noteText}>{sesi.catatan}</Text>
                 </View>
               )}
-
-              {/* Peta Google Maps / Radar Geofence (FR-18) */}
-              <View style={styles.mapSection}>
-                <View style={styles.mapHeaderRow}>
-                  <Text style={styles.sectionBadge}>
-                    PETA RADIUS LABORATORIUM
-                  </Text>
-                  <Pressable
-                    onPress={() => {
-                      void segarkanLokasi();
-                    }}
-                    style={styles.refreshBtn}
-                    accessibilityRole="button"
-                  >
-                    <Ikon nama="segarkan" size={13} color={W.blue} />
-                    <Text style={styles.refreshText}>Segarkan GPS</Text>
-                  </Pressable>
-                </View>
-
-                <PetaLokasiPresensi
-                  laboratorium={lab}
-                  koordinatPerangkat={validasi.hasilLokasi.koordinat}
-                  jarakMeter={validasi.hasilLokasi.jarakMeter}
-                  dalamRadius={validasi.hasilLokasi.dalamRadius}
-                />
-              </View>
-
-              <Button
-                label="Lihat Halaman Detail Sesi"
-                variant="outline"
-                onPress={() =>
-                  router.push(`/praktikan/sesi/${sesi.id}` as never)
-                }
-              />
             </View>
 
-            {/* Kolom Kanan: Checklist Validasi FR-18 & Eksekusi Presensi */}
-            <View style={[styles.card, lebar && { flex: 1 }]}>
-              <Text style={styles.sectionBadge}>
-                HASIL PEMERIKSAAN SYARAT PRESENSI
-              </Text>
-
-              {/* Checklist 3 Kondisi Wajib FR-18 */}
-              <View style={styles.checkListBox}>
-                {/* 1. Validasi Sesi */}
-                <ChecklistItem
-                  judul="1. Status Sesi Praktikum"
-                  deskripsi={validasi.pesanSesi}
-                  status={
-                    validasi.sesiValid
-                      ? 'valid'
-                      : sesi.status === 'belum_dibuka'
-                      ? 'pending'
-                      : 'invalid'
-                  }
-                />
-
-                {/* 2. Validasi Lokasi & Radius */}
-                <ChecklistItem
-                  judul="2. Validasi Lokasi & Radius Laboratorium"
-                  deskripsi={
-                    validasi.hasilLokasi.status === 'berhasil'
-                      ? `Lokasi berhasil diperoleh. ${validasi.pesanLokasi}`
-                      : validasi.pesanLokasi
-                  }
-                  status={
-                    statusLokasi === 'memuat'
-                      ? 'loading'
-                      : validasi.lokasiValid
-                      ? 'valid'
-                      : 'invalid'
-                  }
-                />
-
-                {/* 3. Validasi Kehadiran */}
-                <ChecklistItem
-                  judul="3. Status Kehadiran Praktikan"
-                  deskripsi={validasi.pesanPresensi}
-                  status={validasi.belumPresensi ? 'valid' : 'done'}
-                />
-              </View>
-
-              {/* Aksi Pemulihan Permission / GPS apabila lokasi bermasalah */}
-              {statusLokasi === 'izin_ditolak' && (
-                <View style={styles.permActionBox}>
-                  <Text style={styles.permActionText}>
-                    Akses lokasi diperlukan untuk memastikan kamu berada di dalam
-                    radius {lab?.nama ?? sesi.ruang}.
-                  </Text>
-                  <View style={styles.permBtnRow}>
-                    {canAskAgain && (
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          label="Berikan Izin Lokasi"
-                          variant="primary"
-                          onPress={() => void segarkanLokasi()}
-                        />
+            <View style={[styles.columns, lebar && styles.columnsWide]}>
+              {/* Kolom Peta & Status GPS */}
+              <View style={[styles.card, lebar && { flex: 1.15 }]}>
+                <View style={styles.mapFrame}>
+                  <PetaLokasiPresensi
+                    laboratorium={lab}
+                    koordinatPerangkat={validasi.hasilLokasi.koordinat}
+                    jarakMeter={validasi.hasilLokasi.jarakMeter}
+                    dalamRadius={validasi.hasilLokasi.dalamRadius}
+                  />
+                  {validasi.hasilLokasi.koordinat && (
+                    <View style={styles.mapBadgeRow} pointerEvents="none">
+                      <View style={styles.coordChip}>
+                        <Text style={styles.coordChipText}>
+                          {validasi.hasilLokasi.koordinat.latitude.toFixed(4)},{' '}
+                          {validasi.hasilLokasi.koordinat.longitude.toFixed(4)}
+                        </Text>
                       </View>
-                    )}
-                    <View style={{ flex: 1 }}>
-                      <Button
-                        label="Buka Pengaturan"
-                        variant="outline"
-                        onPress={() => void bukaPengaturanIzin()}
-                      />
-                    </View>
-                  </View>
-                </View>
-              )}
-
-              {(statusLokasi === 'gps_mati' ||
-                statusLokasi === 'gagal' ||
-                statusLokasi === 'akurasi_buruk') && (
-                <Button
-                  label="Coba Ambil Lokasi Lagi"
-                  variant="outline"
-                  onPress={() => void segarkanLokasi()}
-                />
-              )}
-
-              {/* Panel Status Akhir & Tombol Submit */}
-              {sudahHadir ? (
-                <View style={[styles.statusPanel, styles.panelOk]}>
-                  <Ikon nama="centang" size={38} color={W.green} />
-                  <Text style={[styles.panelTitle, { color: W.green }]}>
-                    Presensi Berhasil Tercatat
-                  </Text>
-                  <Text style={styles.panelDesc}>
-                    Pengguna sudah melakukan presensi pada pukul{' '}
-                    <Text style={{ color: W.text, fontWeight: '800' }}>
-                      {catatanHadir.waktuKehadiran} WIB
-                    </Text>{' '}
-                    ({catatanHadir.tanggal})
-                    {catatanHadir.lokasi
-                      ? ` • Jarak ${catatanHadir.lokasi.jarakMeter}m dari ${
-                          catatanHadir.lokasi.namaLab ?? sesi.ruang
-                        }`
-                      : ''}
-                    .
-                  </Text>
-                  <View style={{ alignSelf: 'stretch', marginTop: 8, gap: 8 }}>
-                    <Button
-                      label="Lihat Bukti Kehadiran"
-                      variant="success"
-                      onPress={() => setShowSuccessModal(true)}
-                    />
-                    <Button
-                      label="Buka Riwayat Kehadiran"
-                      variant="ghost"
-                      onPress={() =>
-                        router.navigate('/praktikan/riwayat' as never)
-                      }
-                    />
-                  </View>
-                </View>
-              ) : sudahIzin ? (
-                <View style={[styles.statusPanel, styles.panelWarn]}>
-                  <Ikon nama="riwayat" size={36} color={W.amber} />
-                  <Text style={[styles.panelTitle, { color: W.amber }]}>
-                    Permohonan Izin Tercatat (
-                    {catatanIzin.status.toUpperCase()})
-                  </Text>
-                  <Text style={styles.panelDesc}>
-                    Kamu telah mengajukan izin ketidakhadiran untuk sesi ini
-                    dengan alasan: &quot;{catatanIzin.alasan}&quot;.
-                  </Text>
-                  <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
-                    <Button
-                      label="Lihat Detail di Halaman Sesi"
-                      variant="outline"
-                      onPress={() =>
-                        router.push(`/praktikan/sesi/${sesi.id}` as never)
-                      }
-                    />
-                  </View>
-                </View>
-              ) : sesi.status === 'belum_dibuka' ? (
-                <View style={styles.statusPanel}>
-                  <Ikon nama="kunci" size={34} color={W.sub} />
-                  <Text style={styles.panelTitle}>Sesi Belum Dibuka</Text>
-                  <Text style={styles.panelDesc}>
-                    Tunggu asisten membuka sesi praktikum. Status sesi di atas
-                    akan otomatis berubah secara real-time saat sesi dibuka.
-                  </Text>
-                </View>
-              ) : sesi.status === 'ditutup' ? (
-                <View style={[styles.statusPanel, styles.panelBad]}>
-                  <Ikon nama="kunci" size={34} color={W.red} />
-                  <Text style={[styles.panelTitle, { color: W.red }]}>
-                    Sesi Sudah Ditutup
-                  </Text>
-                  <Text style={styles.panelDesc}>
-                    Presensi tidak dapat dilakukan karena sesi praktikum telah
-                    ditutup oleh asisten.
-                  </Text>
-                </View>
-              ) : !validasi.lokasiValid ? (
-                <View style={[styles.statusPanel, styles.panelBad]}>
-                  <Ikon nama="peringatan" size={34} color={W.red} />
-                  <Text style={[styles.panelTitle, { color: W.red }]}>
-                    Syarat Lokasi Belum Terpenuhi
-                  </Text>
-                  <Text style={styles.panelDesc}>{validasi.pesanLokasi}</Text>
-                </View>
-              ) : (
-                <>
-                  <View style={[styles.statusPanel, styles.panelOk]}>
-                    <Ikon nama="centang" size={32} color={W.green} />
-                    <Text style={[styles.panelTitle, { color: W.green }]}>
-                      Seluruh Syarat Presensi Terpenuhi
-                    </Text>
-                    <Text style={styles.panelDesc}>
-                      Sesi sedang dibuka dan perangkat berada dalam radius{' '}
-                      {lab?.nama ?? sesi.ruang} (
-                      {validasi.hasilLokasi.jarakMeter}m / maks.{' '}
-                      {lab?.radius ?? 100}m).
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    onPress={() => setSetuju((v) => !v)}
-                    style={styles.checkRow}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: setuju }}
-                  >
-                    <View
-                      style={[styles.checkbox, setuju && styles.checkboxOn]}
-                    >
-                      {setuju && <Text style={styles.checkMark}>✓</Text>}
-                    </View>
-                    <Text style={styles.checkText}>
-                      Saya menyatakan hadir secara fisik dan mengikuti praktikum{' '}
-                      {sesi.nama} di {sesi.ruang}.
-                    </Text>
-                  </Pressable>
-
-                  {!!errorMsg && (
-                    <View style={styles.errorBox}>
-                      <Text style={styles.errorText}>{errorMsg}</Text>
+                      {validasi.hasilLokasi.jarakMeter !== null && (
+                        <View
+                          style={[
+                            styles.distChip,
+                            !validasi.hasilLokasi.dalamRadius && { backgroundColor: PRAKTO.red },
+                          ]}
+                        >
+                          <Text style={styles.distChipText}>
+                            Jarak: {validasi.hasilLokasi.jarakMeter} m / {lab?.radius ?? 25} m
+                          </Text>
+                        </View>
+                      )}
                     </View>
                   )}
+                </View>
 
-                  <Button
-                    label={
-                      submitting
-                        ? 'Memproses Presensi...'
-                        : 'Kirim Presensi Sekarang'
+                <View style={styles.gpsLockRow}>
+                  <View style={styles.gpsIconWrap}>
+                    <Ikon
+                      nama="perisai"
+                      size={20}
+                      color={
+                        statusLokasi === 'memuat'
+                          ? PRAKTO.sub
+                          : validasi.lokasiValid
+                          ? PRAKTO.primary
+                          : PRAKTO.red
+                      }
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.gpsTitle}>
+                      {statusLokasi === 'memuat'
+                        ? 'Memeriksa Lokasi GPS...'
+                        : validasi.lokasiValid
+                        ? 'Lokasi GPS Terkunci'
+                        : statusLokasi === 'izin_ditolak'
+                        ? 'Izin Lokasi Ditolak'
+                        : 'Lokasi Belum Tervalidasi'}
+                    </Text>
+                    <Text style={styles.gpsSub} numberOfLines={2}>
+                      {validasi.hasilLokasi.koordinat?.accuracy
+                        ? `Akurasi sinyal ±${Math.round(validasi.hasilLokasi.koordinat.accuracy)} m`
+                        : validasi.pesanLokasi}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => void segarkanLokasi()}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.kalibrasiBtn, pressed && { opacity: 0.75 }]}
+                  >
+                    <Text style={styles.kalibrasiText}>Kalibrasi</Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              {/* Kolom Checklist & Aksi Presensi */}
+              <View style={[styles.rightCol, lebar && { flex: 1 }]}>
+                <View style={styles.checkCard}>
+                  <CheckRow
+                    judul="Status Sesi Praktikum"
+                    badge={
+                      validasi.sesiValid
+                        ? 'AKTIF'
+                        : sesi.status === 'belum_dibuka'
+                        ? 'MENUNGGU'
+                        : 'DITUTUP'
                     }
-                    variant="success"
-                    onPress={handleKirimPresensi}
-                    disabled={
-                      !setuju || submitting || !validasi.bolehPresensi
+                    tone={
+                      validasi.sesiValid
+                        ? 'ok'
+                        : sesi.status === 'belum_dibuka'
+                        ? 'warn'
+                        : 'bad'
                     }
                   />
-                </>
-              )}
+                  <View style={styles.hairline} />
+                  <CheckRow
+                    judul="Validasi Lokasi & Radius"
+                    badge={
+                      statusLokasi === 'memuat'
+                        ? 'MEMUAT'
+                        : validasi.lokasiValid
+                        ? 'OK'
+                        : 'DITOLAK'
+                    }
+                    tone={
+                      statusLokasi === 'memuat'
+                        ? 'loading'
+                        : validasi.lokasiValid
+                        ? 'ok'
+                        : 'bad'
+                    }
+                  />
+                  <View style={styles.hairline} />
+                  <CheckRow
+                    judul="Status Kehadiran"
+                    badge={
+                      sudahHadir
+                        ? 'HADIR'
+                        : sudahIzin
+                        ? 'IZIN'
+                        : validasi.belumPresensi
+                        ? 'SIAP'
+                        : 'TERCATAT'
+                    }
+                    tone={sudahIzin ? 'warn' : 'ok'}
+                  />
+                </View>
+
+                {statusLokasi === 'izin_ditolak' && (
+                  <View style={styles.permBox}>
+                    <Text style={styles.permText}>
+                      Akses lokasi diperlukan untuk memastikan kamu berada di dalam radius{' '}
+                      {lab?.nama ?? sesi.ruang}.
+                    </Text>
+                    <View style={styles.permRow}>
+                      {canAskAgain && (
+                        <Pressable
+                          onPress={() => void segarkanLokasi()}
+                          style={styles.permPrimary}
+                        >
+                          <Text style={styles.permPrimaryText}>Berikan Izin</Text>
+                        </Pressable>
+                      )}
+                      <Pressable
+                        onPress={() => void bukaPengaturanIzin()}
+                        style={styles.permOutline}
+                      >
+                        <Text style={styles.permOutlineText}>Pengaturan</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+
+                {(statusLokasi === 'gps_mati' ||
+                  statusLokasi === 'gagal' ||
+                  statusLokasi === 'akurasi_buruk') && (
+                  <Pressable
+                    onPress={() => void segarkanLokasi()}
+                    style={styles.permOutline}
+                  >
+                    <Text style={styles.permOutlineText}>Coba Ambil Lokasi Lagi</Text>
+                  </Pressable>
+                )}
+
+                {sudahHadir ? (
+                  <View
+                    style={[
+                      styles.statusCard,
+                      catatanHadir.terlambat ? styles.statusWarn : styles.statusOk,
+                    ]}
+                  >
+                    <Ikon
+                      nama="centang"
+                      size={32}
+                      color={catatanHadir.terlambat ? PRAKTO.amber : PRAKTO.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.statusTitle,
+                        { color: catatanHadir.terlambat ? PRAKTO.amber : PRAKTO.primary },
+                      ]}
+                    >
+                      {catatanHadir.terlambat
+                        ? 'Presensi Tercatat (Terlambat)'
+                        : 'Presensi Berhasil Tercatat'}
+                    </Text>
+                    <Text style={styles.statusDesc}>
+                      Hadir pukul {catatanHadir.waktuKehadiran} WIB ({catatanHadir.tanggal})
+                      {catatanHadir.lokasi
+                        ? ` • Jarak ${catatanHadir.lokasi.jarakMeter} m`
+                        : ''}
+                      .
+                      {catatanHadir.terlambat
+                        ? ` Terlambat ${catatanHadir.menitTerlambat ?? 1} menit — 1 tagihan denda keterlambatan telah dibuat.`
+                        : ' Hadir tepat waktu dalam batas toleransi.'}
+                    </Text>
+                    <View style={styles.statusBtns}>
+                      <Pressable
+                        onPress={() => setShowSuccessModal(true)}
+                        style={styles.ctaBtn}
+                      >
+                        <Text style={styles.ctaText}>Lihat Bukti Kehadiran</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => router.navigate('/praktikan/riwayat' as never)}
+                        style={styles.ghostLinkBtn}
+                      >
+                        <Text style={styles.ghostLinkText}>
+                          {catatanHadir.terlambat
+                            ? 'Buka Riwayat & Tagihan Denda'
+                            : 'Buka Riwayat Kehadiran'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : sudahIzin ? (
+                  <View style={[styles.statusCard, styles.statusWarn]}>
+                    <Ikon nama="riwayat" size={32} color={PRAKTO.amber} />
+                    <Text style={[styles.statusTitle, { color: PRAKTO.amber }]}>
+                      Permohonan Izin Tercatat ({catatanIzin.status.toUpperCase()})
+                    </Text>
+                    <Text style={styles.statusDesc}>
+                      Alasan: &quot;{catatanIzin.alasan}&quot;
+                    </Text>
+                    <Pressable
+                      onPress={() => router.push(`/praktikan/sesi/${sesi.id}` as never)}
+                      style={styles.permOutline}
+                    >
+                      <Text style={styles.permOutlineText}>Lihat Detail Sesi</Text>
+                    </Pressable>
+                  </View>
+                ) : sesi.status === 'belum_dibuka' ? (
+                  <View style={styles.statusCard}>
+                    <Ikon nama="kunci" size={30} color={PRAKTO.sub} />
+                    <Text style={styles.statusTitle}>Sesi Belum Dibuka</Text>
+                    <Text style={styles.statusDesc}>
+                      Tunggu asprak membuka sesi praktikum. Status akan otomatis berubah secara real-time.
+                    </Text>
+                  </View>
+                ) : sesi.status === 'ditutup' ? (
+                  <View style={[styles.statusCard, styles.statusBad]}>
+                    <Ikon nama="kunci" size={30} color={PRAKTO.red} />
+                    <Text style={[styles.statusTitle, { color: PRAKTO.red }]}>
+                      Sesi Sudah Ditutup
+                    </Text>
+                    <Text style={styles.statusDesc}>
+                      Presensi tidak dapat dilakukan karena sesi praktikum telah ditutup oleh asprak.
+                    </Text>
+                  </View>
+                ) : !validasi.lokasiValid ? (
+                  <View style={[styles.statusCard, styles.statusBad]}>
+                    <Ikon nama="peringatan" size={30} color={PRAKTO.red} />
+                    <Text style={[styles.statusTitle, { color: PRAKTO.red }]}>
+                      Syarat Lokasi Belum Terpenuhi
+                    </Text>
+                    <Text style={styles.statusDesc}>{validasi.pesanLokasi}</Text>
+                  </View>
+                ) : (
+                  <View style={styles.submitWrap}>
+                    <Pressable
+                      onPress={() => setSetuju((v) => !v)}
+                      style={styles.checkRowPressable}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: setuju }}
+                    >
+                      <View style={[styles.checkbox, setuju && styles.checkboxOn]}>
+                        {setuju && <Text style={styles.checkMark}>✓</Text>}
+                      </View>
+                      <Text style={styles.checkText}>
+                        Saya menyatakan hadir secara fisik dan mengikuti praktikum{' '}
+                        {sesi.nama} di {lab?.nama ?? sesi.ruang}.
+                      </Text>
+                    </Pressable>
+
+                    {!!errorMsg && (
+                      <View style={styles.errBox}>
+                        <Text style={styles.errText}>{errorMsg}</Text>
+                      </View>
+                    )}
+
+                    <Pressable
+                      onPress={() => void handleKirimPresensi()}
+                      disabled={!setuju || submitting || !validasi.bolehPresensi}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.ctaBtn,
+                        (!setuju || submitting || !validasi.bolehPresensi) &&
+                          styles.ctaBtnDisabled,
+                        pressed &&
+                          setuju &&
+                          !submitting && { opacity: 0.9, transform: [{ scale: 0.99 }] },
+                      ]}
+                    >
+                      <Ikon nama="presensi" size={18} color="#FFFFFF" />
+                      <Text style={styles.ctaText}>
+                        {submitting
+                          ? 'Memproses Presensi...'
+                          : 'Konfirmasi Presensi Sekarang'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                )}
+
+                <Pressable
+                  onPress={() => router.push(`/praktikan/sesi/${sesi.id}` as never)}
+                  style={styles.detailLinkBtn}
+                >
+                  <Text style={styles.detailLinkText}>Lihat Halaman Detail Sesi →</Text>
+                </Pressable>
+              </View>
             </View>
           </View>
         )}
       </View>
 
-      {/* Modal Bukti Kehadiran */}
       {sesi && (
         <ConfirmModal
+          theme="light"
           visible={showSuccessModal}
           onClose={() => setShowSuccessModal(false)}
           ikon="centang"
@@ -616,31 +678,53 @@ export default function HalamanPresensiPraktikan() {
               {catatanHadir?.lokasi && (
                 <View style={styles.dRow}>
                   <Text style={styles.dLabel}>Jarak Lokasi</Text>
-                  <Text style={[styles.dValue, { color: W.green }]}>
-                    {catatanHadir.lokasi.jarakMeter}m (Radius{' '}
-                    {catatanHadir.lokasi.radiusMeter}m)
+                  <Text style={[styles.dValue, { color: PRAKTO.primary }]}>
+                    {catatanHadir.lokasi.jarakMeter} m (Radius {catatanHadir.lokasi.radiusMeter} m)
                   </Text>
                 </View>
               )}
               <View style={styles.dRow}>
                 <Text style={styles.dLabel}>Waktu Kehadiran</Text>
-                <Text style={[styles.dValue, { color: W.green }]}>
+                <Text style={[styles.dValue, { color: PRAKTO.primary }]}>
                   {catatanHadir?.waktuKehadiran ?? '-'} WIB
                 </Text>
               </View>
-              <Button
-                label="Tutup"
-                variant="success"
+              <View style={styles.dRow}>
+                <Text style={styles.dLabel}>Status Ketepatan</Text>
+                <Text
+                  style={[
+                    styles.dValue,
+                    { color: catatanHadir?.terlambat ? PRAKTO.amber : PRAKTO.primary },
+                  ]}
+                >
+                  {catatanHadir?.terlambat
+                    ? `TERLAMBAT (+${catatanHadir.menitTerlambat ?? 1} menit)`
+                    : 'TEPAT WAKTU'}
+                </Text>
+              </View>
+              {catatanHadir?.terlambat && (
+                <View style={styles.dRow}>
+                  <Text style={styles.dLabel}>Tagihan Denda</Text>
+                  <Text style={[styles.dValue, { color: PRAKTO.red }]}>
+                    Tagihan dibuat (lihat menu Rekap)
+                  </Text>
+                </View>
+              )}
+              <Pressable
                 onPress={() => setShowSuccessModal(false)}
-              />
-              <Button
-                label="Lihat Riwayat Presensi"
-                variant="ghost"
+                style={styles.ctaBtn}
+              >
+                <Text style={styles.ctaText}>Tutup</Text>
+              </Pressable>
+              <Pressable
                 onPress={() => {
                   setShowSuccessModal(false);
                   router.navigate('/praktikan/riwayat' as never);
                 }}
-              />
+                style={styles.ghostLinkBtn}
+              >
+                <Text style={styles.ghostLinkText}>Lihat Rekap & Tagihan</Text>
+              </Pressable>
             </>
           }
         />
@@ -649,217 +733,283 @@ export default function HalamanPresensiPraktikan() {
   );
 }
 
-function ChecklistItem({
+function CheckRow({
   judul,
-  deskripsi,
-  status,
+  badge,
+  tone,
 }: {
   judul: string;
-  deskripsi: string;
-  status: 'valid' | 'invalid' | 'pending' | 'loading' | 'done';
+  badge: string;
+  tone: 'ok' | 'warn' | 'bad' | 'loading';
 }) {
-  const palette =
-    status === 'valid' || status === 'done'
-      ? { fg: W.green, bg: W.greenSoft, badge: status === 'done' ? 'TERCATAT' : 'TERPENUHI' }
-      : status === 'loading'
-      ? { fg: W.blue, bg: W.blueSoft, badge: 'MEMERIKSA' }
-      : status === 'pending'
-      ? { fg: W.amber, bg: 'rgba(245,158,11,0.16)', badge: 'MENUNGGU' }
-      : { fg: W.red, bg: W.redSoft, badge: 'DITOLAK' };
+  const color =
+    tone === 'ok'
+      ? PRAKTO.primary
+      : tone === 'warn'
+      ? PRAKTO.amber
+      : tone === 'bad'
+      ? PRAKTO.red
+      : PRAKTO.sub;
 
   return (
-    <View style={styles.checkItem}>
-      <View style={styles.checkItemTop}>
-        <Text style={styles.checkItemTitle}>{judul}</Text>
-        <View style={[styles.checkBadge, { backgroundColor: palette.bg }]}>
-          {status === 'loading' ? (
-            <ActivityIndicator size="small" color={palette.fg} />
-          ) : (
-            <Text style={[styles.checkBadgeText, { color: palette.fg }]}>
-              {palette.badge}
-            </Text>
-          )}
-        </View>
-      </View>
-      <Text style={[styles.checkItemDesc, { color: palette.fg }]}>
-        {deskripsi}
-      </Text>
+    <View style={styles.checkRow}>
+      <Ikon
+        nama={tone === 'bad' ? 'peringatan' : 'centang'}
+        size={18}
+        color={color}
+      />
+      <Text style={styles.checkRowTitle}>{judul}</Text>
+      {tone === 'loading' ? (
+        <ActivityIndicator size="small" color={PRAKTO.primary} />
+      ) : (
+        <Text style={[styles.checkRowBadge, { color }]}>{badge}</Text>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: W.bg },
+  root: { flex: 1, backgroundColor: PRAKTO.bg },
   center: { alignItems: 'center', justifyContent: 'center' },
-  scroll: { paddingHorizontal: 16, flexGrow: 1 },
-  inner: { width: '100%', maxWidth: MAX_W, alignSelf: 'center', gap: 14 },
-  label: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-    color: W.sub,
-    marginTop: 14,
-    marginBottom: 6,
+  scroll: { paddingHorizontal: 18, flexGrow: 1 },
+  inner: { width: '100%', maxWidth: 860, alignSelf: 'center', gap: 14 },
+  topHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  backBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: PRAKTO.card,
+    borderWidth: 1,
+    borderColor: PRAKTO.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  topTitle: { fontSize: 20, fontWeight: '800', color: PRAKTO.text, letterSpacing: -0.3 },
+  topSub: { fontSize: 12.5, color: PRAKTO.sub, marginTop: 1 },
+  topBadge: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999 },
+  topBadgeText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
   chipsRow: { gap: 8, paddingVertical: 2 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: W.cardAlt,
+    backgroundColor: PRAKTO.card,
     borderWidth: 1,
-    borderColor: W.line,
+    borderColor: PRAKTO.border,
   },
-  chipAktif: { backgroundColor: W.blue, borderColor: W.blue },
-  chipBuka: { borderColor: W.green },
-  chipText: { fontSize: 13, fontWeight: '700', color: W.sub },
+  chipAktif: { backgroundColor: PRAKTO.primary, borderColor: PRAKTO.primary },
+  chipBuka: { borderColor: PRAKTO.primary },
+  chipText: { fontSize: 12.5, fontWeight: '700', color: PRAKTO.sub },
   chipTextAktif: { color: '#FFFFFF' },
-  dot: { width: 8, height: 8, borderRadius: 4 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  sesiHeadBlock: { gap: 4 },
+  metaLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  metaCode: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: PRAKTO.primary,
+    fontFamily: PRAKTO.mono,
+    letterSpacing: 0.4,
+  },
+  metaTime: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: PRAKTO.sub,
+    fontFamily: PRAKTO.mono,
+  },
+  sesiTitle: { fontSize: 23, fontWeight: '800', color: PRAKTO.text, letterSpacing: -0.4 },
+  sesiLoc: { fontSize: 13, color: PRAKTO.sub, lineHeight: 18 },
+  noteBox: {
+    marginTop: 6,
+    backgroundColor: PRAKTO.amberSoft,
+    borderRadius: 12,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: PRAKTO.amberBorder,
+    gap: 2,
+  },
+  noteLabel: { fontSize: 10.5, fontWeight: '800', color: PRAKTO.amber, letterSpacing: 0.5 },
+  noteText: { fontSize: 12.5, color: '#5C3409', lineHeight: 18 },
   columns: { gap: 14 },
   columnsWide: { flexDirection: 'row', alignItems: 'flex-start' },
   card: {
-    backgroundColor: W.card,
+    backgroundColor: PRAKTO.card,
     borderRadius: 20,
-    padding: 18,
-    gap: 14,
+    padding: 14,
+    gap: 12,
     borderWidth: 1,
-    borderColor: W.line,
+    borderColor: PRAKTO.border,
   },
-  cardHeader: {
+  mapFrame: { position: 'relative' },
+  mapBadgeRow: {
+    position: 'absolute',
+    left: 8,
+    right: 8,
+    bottom: 42,
     flexDirection: 'row',
-    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    gap: 10,
-  },
-  sectionBadge: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-    color: W.blue,
-  },
-  sesiTitle: { fontSize: 20, fontWeight: '800', color: W.text, marginTop: 4 },
-  noteBox: {
-    backgroundColor: W.cardAlt,
-    borderRadius: 12,
-    padding: 12,
-    gap: 4,
-  },
-  noteLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: W.sub,
-    letterSpacing: 0.5,
-  },
-  noteText: { fontSize: 13, color: W.text, lineHeight: 19 },
-  mapSection: { gap: 10, marginTop: 4 },
-  mapHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  refreshBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: W.blueSoft,
-  },
-  refreshText: { fontSize: 11, fontWeight: '800', color: W.blue },
-  checkListBox: { gap: 10 },
-  checkItem: {
-    backgroundColor: W.bg,
-    borderRadius: 14,
-    padding: 12,
     gap: 6,
-    borderWidth: 1,
-    borderColor: W.line,
   },
-  checkItemTop: {
+  coordChip: {
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: PRAKTO.border,
+  },
+  coordChipText: { fontSize: 11, fontWeight: '700', color: PRAKTO.text, fontFamily: PRAKTO.mono },
+  distChip: {
+    backgroundColor: PRAKTO.primary,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  distChipText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF', fontFamily: PRAKTO.mono },
+  gpsLockRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  checkItemTitle: { fontSize: 13, fontWeight: '800', color: W.text, flex: 1 },
-  checkBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    minWidth: 68,
-    alignItems: 'center',
-  },
-  checkBadgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
-  checkItemDesc: { fontSize: 12, fontWeight: '600', lineHeight: 18 },
-  permActionBox: {
-    backgroundColor: W.cardAlt,
-    borderRadius: 14,
-    padding: 12,
     gap: 10,
+    paddingTop: 4,
   },
-  permActionText: { fontSize: 12, color: W.text, lineHeight: 18 },
-  permBtnRow: { flexDirection: 'row', gap: 8 },
-  statusPanel: {
-    backgroundColor: W.bg,
-    borderRadius: 16,
-    padding: 18,
+  gpsIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: PRAKTO.emeraldSoft,
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+  },
+  gpsTitle: { fontSize: 14, fontWeight: '800', color: PRAKTO.text },
+  gpsSub: { fontSize: 12, color: PRAKTO.sub, marginTop: 1 },
+  kalibrasiBtn: {
+    backgroundColor: PRAKTO.track,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: W.line,
+    borderColor: PRAKTO.border,
   },
-  panelOk: { backgroundColor: W.greenSoft, borderColor: W.green },
-  panelWarn: { backgroundColor: 'rgba(245,158,11,0.12)', borderColor: W.amber },
-  panelBad: { backgroundColor: W.redSoft, borderColor: W.red },
-  panelTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: W.text,
-    textAlign: 'center',
-  },
-  panelDesc: {
-    fontSize: 13,
-    color: W.sub,
-    textAlign: 'center',
-    lineHeight: 19,
+  kalibrasiText: { fontSize: 12.5, fontWeight: '800', color: PRAKTO.text },
+  rightCol: { gap: 12 },
+  checkCard: {
+    backgroundColor: PRAKTO.card,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: PRAKTO.border,
   },
   checkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 4,
+    gap: 10,
+    paddingVertical: 12,
   },
-  checkbox: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: W.sub,
+  checkRowTitle: { flex: 1, fontSize: 13.5, fontWeight: '600', color: PRAKTO.text },
+  checkRowBadge: { fontSize: 11.5, fontWeight: '800', fontFamily: PRAKTO.mono, letterSpacing: 0.4 },
+  hairline: { height: 1, backgroundColor: PRAKTO.border },
+  permBox: {
+    backgroundColor: PRAKTO.amberSoft,
+    borderRadius: 16,
+    padding: 14,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: PRAKTO.amberBorder,
+  },
+  permText: { fontSize: 12.5, color: '#5C3409', lineHeight: 18 },
+  permRow: { flexDirection: 'row', gap: 10 },
+  permPrimary: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 12,
+    backgroundColor: PRAKTO.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkboxOn: { backgroundColor: W.green, borderColor: W.green },
-  checkMark: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
-  checkText: { flex: 1, fontSize: 14, color: W.text, lineHeight: 20 },
-  errorBox: {
-    backgroundColor: W.redSoft,
-    borderRadius: 10,
-    padding: 10,
+  permPrimaryText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  permOutline: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 12,
+    backgroundColor: PRAKTO.card,
     borderWidth: 1,
-    borderColor: W.red,
+    borderColor: PRAKTO.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
   },
-  errorText: { color: W.red, fontSize: 13, fontWeight: '600' },
+  permOutlineText: { color: PRAKTO.primary, fontSize: 13, fontWeight: '800' },
+  statusCard: {
+    backgroundColor: PRAKTO.card,
+    borderRadius: 18,
+    padding: 18,
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: PRAKTO.border,
+  },
+  statusOk: { backgroundColor: PRAKTO.greenSoft, borderColor: PRAKTO.greenBorder },
+  statusWarn: { backgroundColor: PRAKTO.amberSoft, borderColor: PRAKTO.amberBorder },
+  statusBad: { backgroundColor: PRAKTO.redSoft, borderColor: PRAKTO.redBorder },
+  statusTitle: { fontSize: 15.5, fontWeight: '800', color: PRAKTO.text, textAlign: 'center' },
+  statusDesc: { fontSize: 13, color: PRAKTO.sub, textAlign: 'center', lineHeight: 19 },
+  statusBtns: { alignSelf: 'stretch', gap: 8, marginTop: 4 },
+  submitWrap: { gap: 12 },
+  checkRowPressable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: PRAKTO.card,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: PRAKTO.border,
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: PRAKTO.muted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxOn: { backgroundColor: PRAKTO.primary, borderColor: PRAKTO.primary },
+  checkMark: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  checkText: { flex: 1, fontSize: 13, color: PRAKTO.text, lineHeight: 18 },
+  errBox: {
+    backgroundColor: PRAKTO.redSoft,
+    borderRadius: 12,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: PRAKTO.redBorder,
+  },
+  errText: { fontSize: 12.5, color: '#B91C1C', fontWeight: '600' },
+  ctaBtn: {
+    minHeight: 52,
+    borderRadius: 15,
+    backgroundColor: PRAKTO.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+  },
+  ctaBtnDisabled: { backgroundColor: '#90ABA0' },
+  ctaText: { fontSize: 15, fontWeight: '800', color: '#FFFFFF' },
+  ghostLinkBtn: {
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ghostLinkText: { fontSize: 13.5, fontWeight: '800', color: PRAKTO.primary },
+  detailLinkBtn: { alignItems: 'center', paddingVertical: 6 },
+  detailLinkText: { fontSize: 13, fontWeight: '700', color: PRAKTO.primary },
   dRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  dLabel: { fontSize: 13, color: W.sub },
-  dValue: {
-    fontSize: 13,
-    color: W.text,
-    fontWeight: '700',
-    flexShrink: 1,
-    textAlign: 'right',
-  },
+  dLabel: { fontSize: 13, color: PRAKTO.sub },
+  dValue: { fontSize: 13, color: PRAKTO.text, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
 });
