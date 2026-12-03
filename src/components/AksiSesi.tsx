@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Sesi } from '../constants/types';
-import { hapusSesi, ubahSesi } from '../constants/sesiStore';
+import { useAsprakClasses } from '../features/practical-session/hooks/useAsprakClasses';
 import { Button } from './Button';
 import { FormSesi } from './FormSesi';
 import { ConfirmModal } from './ConfirmModal';
@@ -13,6 +13,13 @@ export function AksiSesi({ sesi }: { sesi: Sesi }) {
   const [ubahOpen, setUbahOpen] = useState(false);
   const [hapusOpen, setHapusOpen] = useState(false);
   const [hapusGagal, setHapusGagal] = useState<string | null>(null);
+  const {
+    daftarLabTanggungJawab,
+    dapatkanOpsiKelasUntukLab,
+    defaultPesertaPerKelas,
+    perbaruiSesi,
+    hapusSesi,
+  } = useAsprakClasses();
 
   const hapus = async () => {
     try {
@@ -31,7 +38,15 @@ export function AksiSesi({ sesi }: { sesi: Sesi }) {
         <View style={{ flex: 1 }}><Button label="Hapus" variant="danger" onPress={() => { setHapusGagal(null); setHapusOpen(true); }} /></View>
       </View>
 
-      <FormSesi visible={ubahOpen} onClose={() => setUbahOpen(false)} sesi={sesi} onSubmit={(data) => ubahSesi(sesi.id, data)} />
+      <FormSesi
+        visible={ubahOpen}
+        onClose={() => setUbahOpen(false)}
+        sesi={sesi}
+        allowedLaboratoriumList={daftarLabTanggungJawab}
+        getKelasOptionsForLab={dapatkanOpsiKelasUntukLab}
+        defaultPesertaPerKelas={defaultPesertaPerKelas}
+        onSubmit={(data) => perbaruiSesi(sesi.id, data)}
+      />
 
       <ConfirmModal
         visible={hapusOpen}

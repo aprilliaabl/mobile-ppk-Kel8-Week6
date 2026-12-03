@@ -9,13 +9,15 @@ import { StatusBadge } from '../../../components/StatusBadge';
 import { useTagihanSesi } from '../../../constants/dendaStore';
 import { formatJamRentang, formatTanggal } from '../../../constants/format';
 import { useDaftarIzinAsprak } from '../../../constants/izinStore';
-import { getRekapSesi, useRekapSesi, useSesiList } from '../../../constants/sesiStore';
+import { getRekapSesi, useRekapSesi } from '../../../constants/sesiStore';
+import { useAsprakClasses } from '../../../features/practical-session/hooks/useAsprakClasses';
 
 /** Halaman Rekap Presensi & Statistik Kehadiran untuk Asprak. */
 export default function AsprakRiwayat() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const sesi = useSesiList();
+  // FR-11: hanya sesi pada laboratorium/kelas tanggung jawab Asprak.
+  const { daftarSesi: sesi } = useAsprakClasses();
 
   const [tab, setTab] = useState<'sesi' | 'statistik'>('sesi');
   const [selectedId, setSelectedId] = useState<string>('');
