@@ -394,44 +394,45 @@ export default function JadwalPraktikan() {
                     : { label: 'SELESAI', bg: PRAKTO.redSoft, fg: PRAKTO.red };
 
                 return (
-                  <Pressable
-                    key={s.id}
-                    onPress={() => router.push(`/praktikan/sesi/${s.id}` as never)}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [styles.sessionCard, pressed && { opacity: 0.86 }]}
-                  >
-                    <View style={styles.sessionTop}>
-                      <Text style={styles.sessionTime}>
-                        {formatJamRentang(s.waktuMulai, s.waktuSelesai)}
-                      </Text>
-                      <View style={styles.badgesRight}>
-                        <View style={[styles.pill, { backgroundColor: pill.bg }]}>
-                          <Text style={[styles.pillText, { color: pill.fg }]}>
-                            {pill.label}
-                          </Text>
+                  <View key={s.id} style={styles.sessionCard}>
+                    <Pressable
+                      onPress={() => router.push(`/praktikan/sesi/${s.id}` as never)}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [{ gap: 6 }, pressed && { opacity: 0.86 }]}
+                    >
+                      <View style={styles.sessionTop}>
+                        <Text style={styles.sessionTime}>
+                          {formatJamRentang(s.waktuMulai, s.waktuSelesai)}
+                        </Text>
+                        <View style={styles.badgesRight}>
+                          <View style={[styles.pill, { backgroundColor: pill.bg }]}>
+                            <Text style={[styles.pillText, { color: pill.fg }]}>
+                              {pill.label}
+                            </Text>
+                          </View>
+                          {hadir && (
+                            <View style={[styles.pill, { backgroundColor: PRAKTO.emeraldSoft }]}>
+                              <Text style={[styles.pillText, { color: PRAKTO.primary }]}>
+                                HADIR
+                              </Text>
+                            </View>
+                          )}
+                          {!hadir && izin && (
+                            <View style={[styles.pill, { backgroundColor: PRAKTO.amberSoft }]}>
+                              <Text style={[styles.pillText, { color: PRAKTO.amber }]}>
+                                IZIN ({izin.status.toUpperCase()})
+                              </Text>
+                            </View>
+                          )}
                         </View>
-                        {hadir && (
-                          <View style={[styles.pill, { backgroundColor: PRAKTO.emeraldSoft }]}>
-                            <Text style={[styles.pillText, { color: PRAKTO.primary }]}>
-                              HADIR
-                            </Text>
-                          </View>
-                        )}
-                        {!hadir && izin && (
-                          <View style={[styles.pill, { backgroundColor: PRAKTO.amberSoft }]}>
-                            <Text style={[styles.pillText, { color: PRAKTO.amber }]}>
-                              IZIN ({izin.status.toUpperCase()})
-                            </Text>
-                          </View>
-                        )}
                       </View>
-                    </View>
 
-                    <Text style={styles.sessionTitle}>{s.nama}</Text>
-                    <Text style={styles.sessionMeta}>
-                      {lab?.nama ?? s.ruang} • Kelas {s.kelas}
-                      {lab ? ` • Radius ${lab.radius} m` : ''}
-                    </Text>
+                      <Text style={styles.sessionTitle}>{s.nama}</Text>
+                      <Text style={styles.sessionMeta}>
+                        {lab?.nama ?? s.ruang} • Kelas {s.kelas}
+                        {lab ? ` • Radius ${lab.radius} m` : ''}
+                      </Text>
+                    </Pressable>
 
                     {s.status === 'dibuka' && !hadir && !izin && (
                       <View style={styles.sessionActions}>
@@ -442,6 +443,7 @@ export default function JadwalPraktikan() {
                               params: { sesiId: s.id },
                             } as never)
                           }
+                          accessibilityRole="button"
                           style={styles.sessionPresensiBtn}
                         >
                           <Text style={styles.sessionPresensiText}>Presensi</Text>
@@ -454,13 +456,14 @@ export default function JadwalPraktikan() {
                               params: { bukaIzin: '1' },
                             } as never)
                           }
+                          accessibilityRole="button"
                           style={styles.sessionIzinBtn}
                         >
                           <Text style={styles.sessionIzinText}>Ajukan Izin</Text>
                         </Pressable>
                       </View>
                     )}
-                  </Pressable>
+                  </View>
                 );
               })}
             </View>
