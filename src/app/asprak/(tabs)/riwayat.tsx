@@ -17,6 +17,7 @@ import { Ikon } from '../../../components/Ikon';
 import { SessionStatusBadge } from '../../../components/SessionStatusBadge';
 import { StatCard } from '../../../components/StatCard';
 import { ErrorState, LoadingState } from '../../../components/StateView';
+import { SyncStatusBanner } from '../../../components/SyncStatusBanner';
 import {
   formatRentangJamWib,
   formatTanggalRingkasWib,
@@ -25,6 +26,7 @@ import { AttendanceListItem } from '../../../features/practical-session/componen
 import { AttendanceStatusSelector } from '../../../features/practical-session/components/AttendanceStatusSelector';
 import { useAsprakClasses } from '../../../features/practical-session/hooks/useAsprakClasses';
 import { useAttendance } from '../../../features/practical-session/hooks/useAttendance';
+import { useNetworkSyncState } from '../../../features/practical-session/hooks/useNetworkSyncState';
 import type {
   SessionAttendanceRow,
   TargetStatusPresensiAsprak,
@@ -41,6 +43,7 @@ export default function AsprakRiwayat() {
 
   const {
     daftarSesi,
+    meta,
     loading: sesiLoading,
     error: sesiError,
     belumAdaPenugasan,
@@ -59,9 +62,16 @@ export default function AsprakRiwayat() {
     summary,
     loading: presensiLoading,
     error: presensiError,
+    dariCache: presensiCache,
+    tertunda: presensiTertunda,
     ubahStatus,
     muatUlang: muatUlangPresensi,
   } = useAttendance(sesiDipilih);
+
+  const syncState = useNetworkSyncState({
+    dariCache: meta.dariCache || presensiCache,
+    tertunda: meta.tertundaIds.size > 0 || presensiTertunda,
+  });
 
   const [barisDipilih, setBarisDipilih] = useState<SessionAttendanceRow | null>(null);
   const [konfirmasi, setKonfirmasi] = useState<{
@@ -148,6 +158,14 @@ export default function AsprakRiwayat() {
           Pemantauan dan pengelolaan kehadiran praktikan pada sesi tanggung jawabmu
         </Text>
       </View>
+
+      <SyncStatusBanner
+        mode={syncState.mode}
+        onRetry={() => {
+          muatUlangSesi();
+          muatUlangPresensi();
+        }}
+      />
 
       {opsiPilihSesi.length > 0 && sesiDipilih && (
         <FilterTabs

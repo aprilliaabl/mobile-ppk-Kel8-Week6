@@ -8,13 +8,15 @@ import { Ikon } from '../../../components/Ikon';
 import { SessionCard } from '../../../components/SessionCard';
 import { StatCard } from '../../../components/StatCard';
 import { ErrorState, LoadingState } from '../../../components/StateView';
+import { SyncStatusBanner } from '../../../components/SyncStatusBanner';
 import { inisial } from '../../../constants/format';
-import { useDaftarIzinAsprak } from '../../../constants/izinStore';
 import type { Sesi } from '../../../constants/types';
 import { useCurrentUser } from '../../../hooks/use-current-user';
 import { formatRentangJamWib } from '../../../features/lab-monitoring/utils/wibTime';
 import { AsprakClassCard } from '../../../features/practical-session/components/AsprakClassCard';
+import { useActiveSessionSync } from '../../../features/practical-session/hooks/useActiveSessionSync';
 import { useAsprakClasses } from '../../../features/practical-session/hooks/useAsprakClasses';
+import { useNetworkSyncState } from '../../../features/practical-session/hooks/useNetworkSyncState';
 import type { AsprakClassSummary } from '../../../features/practical-session/types';
 
 /** Halaman Home Asprak: ringkasan kelas, jadwal, dan sesi yang menjadi tanggung jawabnya (FR-11). */
@@ -33,22 +35,18 @@ export default function AsprakDashboard() {
     belumAdaPenugasan,
     muatUlang,
   } = useAsprakClasses();
-  const semuaIzin = useDaftarIzinAsprak(undefined, 'asprak');
+  const {
+    hadirPerSesi,
+    izinPendingPerSesi,
+    totalIzinPending,
+    firstPendingSesiId,
+    dariCache: syncCache,
+  } = useActiveSessionSync(daftarSesi);
 
-  const sesiIdSet = useMemo(() => new Set(daftarSesi.map((s) => s.id)), [daftarSesi]);
-  const izinPendingPerSesi = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const izin of semuaIzin) {
-      if (izin.status !== 'pending' || !sesiIdSet.has(izin.sesiId)) continue;
-      map[izin.sesiId] = (map[izin.sesiId] ?? 0) + 1;
-    }
-    return map;
-  }, [semuaIzin, sesiIdSet]);
-  const totalIzinPending = useMemo(
-    () => Object.values(izinPendingPerSesi).reduce((a, b) => a + b, 0),
-    [izinPendingPerSesi]
-  );
-  const firstPendingSesiId = Object.keys(izinPendingPerSesi)[0];
+  const syncState = useNetworkSyncState({
+    dariCache: meta.dariCache || syncCache,
+    tertunda: meta.tertundaIds.size > 0,
+  });
 
   const labNamaMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -104,13 +102,7 @@ export default function AsprakDashboard() {
         </Pressable>
       </View>
 
-      {meta.dariCache && !loading && (
-        <View style={styles.offlineBanner}>
-          <Text style={styles.offlineText}>
-            Menampilkan data tersimpan di perangkat. Data akan diperbarui otomatis saat koneksi kembali.
-          </Text>
-        </View>
-      )}
+      {!loading && <SyncStatusBanner mode={syncState.mode} onRetry={muatUlang} />}
 
       {heroSesi ? (
         <View style={styles.heroCard}>
@@ -131,7 +123,9 @@ export default function AsprakDashboard() {
           <Text style={styles.heroTitle}>{heroSesi.nama}</Text>
           <Text style={styles.heroSub}>
             Kelas {heroSesi.kelas} • {labNamaMap[heroSesi.laboratoriumId ?? ''] ?? heroSesi.ruang} •{' '}
-            {heroSesi.jumlahPeserta} peserta
+            {heroSesi.status === 'dibuka' && hadirPerSesi[heroSesi.id] !== undefined
+              ? `${hadirPerSesi[heroSesi.id]}/${heroSesi.jumlahPeserta} hadir`
+              : `${heroSesi.jumlahPeserta} peserta`}
           </Text>
           <View style={styles.heroActions}>
             <Pressable
@@ -188,6 +182,11 @@ export default function AsprakDashboard() {
                 key={s.id}
                 sesi={s}
                 namaLokasi={labNamaMap[s.laboratoriumId ?? '']}
+                ringkasanKehadiran={
+                  s.status === 'dibuka' && hadirPerSesi[s.id] !== undefined
+                    ? `${hadirPerSesi[s.id]}/${s.jumlahPeserta} hadir`
+                    : undefined
+                }
                 izinPendingCount={izinPendingPerSesi[s.id] ?? 0}
                 tertundaSinkron={meta.tertundaIds.has(s.id)}
                 onPress={bukaSesi}
@@ -285,14 +284,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: PRAKTO.card,
   },
-  offlineBanner: {
-    backgroundColor: PRAKTO.amberSoft,
-    borderColor: PRAKTO.amberBorder,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 11,
-  },
-  offlineText: { fontSize: 12.5, color: PRAKTO.amber, fontWeight: '600', lineHeight: 18 },
   heroCard: {
     backgroundColor: PRAKTO.primary,
     borderRadius: 22,
