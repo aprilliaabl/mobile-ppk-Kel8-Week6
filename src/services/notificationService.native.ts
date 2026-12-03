@@ -1,7 +1,6 @@
 
 import { PermissionsAndroid, Platform } from 'react-native';
 
-import { getApp, getApps } from '@react-native-firebase/app';
 import {
   deleteToken,
   getMessaging,

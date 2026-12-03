@@ -24,18 +24,8 @@ function AsprakClassCardBase({
 }: AsprakClassCardProps) {
   const adaSesiDibuka = item.sesiDibukaCount > 0;
 
-  return (
-    <Pressable
-      disabled={!onPressKelas}
-      onPress={() => onPressKelas?.(item)}
-      accessibilityRole={onPressKelas ? 'button' : undefined}
-      style={({ pressed }) => [
-        styles.card,
-        adaSesiDibuka && styles.cardLive,
-        aktifDifilter && styles.cardSelected,
-        pressed && onPressKelas && styles.pressed,
-      ]}
-    >
+  const infoKelas = (
+    <>
       <View style={styles.headerRow}>
         <View style={styles.kelasPill}>
           <Text style={styles.kelasPillText}>KELAS {item.kelas}</Text>
@@ -80,36 +70,65 @@ function AsprakClassCardBase({
           <Text style={styles.metricLabel}>Selesai</Text>
         </View>
       </View>
+    </>
+  );
 
-      {item.sesiBerikutnya ? (
+  const sesiBerikutnya = item.sesiBerikutnya;
+  const kontenSesiBerikutnya = sesiBerikutnya ? (
+    <>
+      <View style={{ flex: 1, gap: 3 }}>
+        <View style={styles.nextTopRow}>
+          <SessionStatusBadge status={sesiBerikutnya.status} />
+          <Text style={styles.nextTime} numberOfLines={1}>
+            {formatTanggalRingkasWib(sesiBerikutnya.waktuMulai)} •{' '}
+            {formatRentangJamWib(
+              sesiBerikutnya.waktuMulai,
+              sesiBerikutnya.waktuSelesai
+            )}
+          </Text>
+        </View>
+        <Text style={styles.nextTitle} numberOfLines={1}>
+          {sesiBerikutnya.nama}
+        </Text>
+      </View>
+      {onPressSesiBerikutnya && (
+        <Ikon nama="panah" size={16} color={PRAKTO.primary} />
+      )}
+    </>
+  ) : null;
+
+  return (
+    <View
+      style={[
+        styles.card,
+        adaSesiDibuka && styles.cardLive,
+        aktifDifilter && styles.cardSelected,
+      ]}
+    >
+      {onPressKelas ? (
         <Pressable
-          disabled={!onPressSesiBerikutnya}
-          onPress={() => onPressSesiBerikutnya?.(item.sesiBerikutnya!.id)}
-          accessibilityRole={onPressSesiBerikutnya ? 'button' : undefined}
-          style={({ pressed }) => [
-            styles.nextSessionBox,
-            pressed && onPressSesiBerikutnya && styles.pressed,
-          ]}
+          onPress={() => onPressKelas(item)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.cardBodyPressable, pressed && styles.pressed]}
         >
-          <View style={{ flex: 1, gap: 3 }}>
-            <View style={styles.nextTopRow}>
-              <SessionStatusBadge status={item.sesiBerikutnya.status} />
-              <Text style={styles.nextTime} numberOfLines={1}>
-                {formatTanggalRingkasWib(item.sesiBerikutnya.waktuMulai)} •{' '}
-                {formatRentangJamWib(
-                  item.sesiBerikutnya.waktuMulai,
-                  item.sesiBerikutnya.waktuSelesai
-                )}
-              </Text>
-            </View>
-            <Text style={styles.nextTitle} numberOfLines={1}>
-              {item.sesiBerikutnya.nama}
-            </Text>
-          </View>
-          {onPressSesiBerikutnya && (
-            <Ikon nama="panah" size={16} color={PRAKTO.primary} />
-          )}
+          {infoKelas}
         </Pressable>
+      ) : (
+        <View style={styles.cardBodyPressable}>{infoKelas}</View>
+      )}
+
+      {sesiBerikutnya ? (
+        onPressSesiBerikutnya ? (
+          <Pressable
+            onPress={() => onPressSesiBerikutnya(sesiBerikutnya.id)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.nextSessionBox, pressed && styles.pressed]}
+          >
+            {kontenSesiBerikutnya}
+          </Pressable>
+        ) : (
+          <View style={styles.nextSessionBox}>{kontenSesiBerikutnya}</View>
+        )
       ) : (
         <View style={styles.noSessionBox}>
           <Text style={styles.noSessionText}>
@@ -117,7 +136,7 @@ function AsprakClassCardBase({
           </Text>
         </View>
       )}
-    </Pressable>
+    </View>
   );
 }
 
@@ -139,6 +158,9 @@ const styles = StyleSheet.create({
   cardSelected: {
     borderColor: PRAKTO.primary,
     borderWidth: 1.5,
+  },
+  cardBodyPressable: {
+    gap: 11,
   },
   pressed: {
     opacity: 0.88,

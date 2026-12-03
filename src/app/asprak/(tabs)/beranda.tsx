@@ -313,8 +313,13 @@ export default function AsprakBeranda() {
         animationType="fade"
         onRequestClose={() => setKalenderVisible(false)}
       >
-        <Pressable style={styles.modalBackdrop} onPress={() => setKalenderVisible(false)}>
-          <Pressable style={styles.modalCard} onPress={() => {}}>
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setKalenderVisible(false)}
+            accessibilityLabel="Tutup kalender"
+          />
+          <View style={styles.modalCard}>
             <View style={styles.modalTopRow}>
               <Text style={styles.modalTitle}>Pilih Tanggal (WIB)</Text>
               <Pressable onPress={() => setKalenderVisible(false)} hitSlop={8}>
@@ -398,8 +403,8 @@ export default function AsprakBeranda() {
                 <Text style={styles.closeBtnText}>Semua Sesi</Text>
               </Pressable>
             </View>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
 
       <FormSesi

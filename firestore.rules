@@ -54,8 +54,12 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/laboratoriumAnggota/$(labId + '_' + request.auth.uid))
         && keanggotaanLabSaya(labId).role == 'asprak'
         && (
-          keanggotaanLabSaya(labId).get('kelas', '') == ''
-          || keanggotaanLabSaya(labId).kelas == kelasTarget
+          !(keanggotaanLabSaya(labId).get('kelas', '') is string)
+          || keanggotaanLabSaya(labId).get('kelas', '').trim() == ''
+          || (
+            kelasTarget is string
+            && keanggotaanLabSaya(labId).kelas.trim().upper() == kelasTarget.trim().upper()
+          )
         );
     }
 
@@ -72,8 +76,8 @@ service cloud.firestore {
         && sesiId.size() > 0
         && exists(/databases/$(database)/documents/sesi/$(sesiId))
         && isAsprakLabDanKelas(
-          get(/databases/$(database)/documents/sesi/$(sesiId)).data.laboratoriumId,
-          get(/databases/$(database)/documents/sesi/$(sesiId)).data.kelas
+          get(/databases/$(database)/documents/sesi/$(sesiId)).data.get('laboratoriumId', ''),
+          get(/databases/$(database)/documents/sesi/$(sesiId)).data.get('kelas', '')
         );
     }
 
@@ -225,9 +229,21 @@ service cloud.firestore {
     // ID dokumen = laboratoriumId_userId, sehingga seseorang tidak dapat terdaftar ganda di satu lab.
     // ------------------------------------------------------------------
     match /laboratoriumAnggota/{anggotaId} {
-      allow read: if isAslab()
+      allow get: if isAslab()
+        || (isActiveUser() && resource != null && resource.data.userId == request.auth.uid)
+        || (
+          resource != null
+          && isAsprakLabDanKelas(
+            resource.data.get('laboratoriumId', ''),
+            resource.data.get('kelas', '')
+          )
+        );
+
+      // Query list di Firestore tidak dapat menyelesaikan get()/exists() yang path-nya
+      // bergantung pada resource.data; pembatasan lab & kelas tetap difilter pada level query aplikasi.
+      allow list: if isAslab()
         || (isActiveUser() && resource.data.userId == request.auth.uid)
-        || isAsprakLabDanKelas(resource.data.laboratoriumId, resource.data.kelas);
+        || (isAsprak() && resource.data.role == 'praktikan');
 
       allow create, update: if isAslab()
         && request.resource.data.userId is string
@@ -245,9 +261,22 @@ service cloud.firestore {
     // FR-04, FR-05, FR-06, FR-09 (Sprint 2) & FR-11 (SRS 4): sesi praktikum
     // ------------------------------------------------------------------
     match /sesi/{sesiId} {
-      allow read: if isAslab()
+      allow get: if isAslab()
         || isPraktikan()
-        || isAsprakLabDanKelas(resource.data.laboratoriumId, resource.data.kelas);
+        || (isAsprak() && resource == null)
+        || (
+          resource != null
+          && isAsprakLabDanKelas(
+            resource.data.get('laboratoriumId', ''),
+            resource.data.get('kelas', '')
+          )
+        );
+
+      // Query list sesi oleh Asprak difilter per laboratoriumId/kelas di aplikasi;
+      // operasi get dan seluruh operasi tulis tetap divalidasi ketat dengan isAsprakLabDanKelas.
+      allow list: if isAslab()
+        || isPraktikan()
+        || isAsprak();
 
       allow create: if isAsprakLabDanKelas(request.resource.data.laboratoriumId, request.resource.data.kelas)
         && request.resource.data.nama is string

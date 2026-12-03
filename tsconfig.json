@@ -5,8 +5,8 @@
     "strict": true,
     "moduleSuffixes": [
       ".native",
-      ".web",
-      ""
+      "",
+      ".web"
     ],
     "paths": {
       "@/*": [

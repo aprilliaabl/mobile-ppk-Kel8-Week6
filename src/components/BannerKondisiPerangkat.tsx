@@ -1,6 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
 import * as Location from 'expo-location';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { W } from '../constants/warna';
 import { izinNotifikasiAktif } from '../services/notificationService';
@@ -19,39 +19,43 @@ interface Kondisi {
 export function BannerKondisiPerangkat({ periksaLokasi = true }: { periksaLokasi?: boolean }) {
   const [k, setK] = useState<Kondisi>({ offline: false, notifikasiMati: false, lokasiDitolak: false, gpsMati: false });
 
-  const periksa = useCallback(async () => {
-    try {
-      const [net, notif, izinLokasi, gps] = await Promise.all([
-        NetInfo.fetch(),
-        izinNotifikasiAktif(),
-        Location.getForegroundPermissionsAsync(),
-        Location.hasServicesEnabledAsync().catch(() => true),
-      ]);
-      setK({
-        offline: !net.isConnected || net.isInternetReachable === false,
-        notifikasiMati: !notif,
-        lokasiDitolak: periksaLokasi && !izinLokasi.granted,
-        gpsMati: periksaLokasi && izinLokasi.granted && !gps,
-      });
-    } catch {
-      // Pemeriksaan kondisi tidak boleh mengganggu aplikasi.
-    }
-  }, [periksaLokasi]);
-
   useEffect(() => {
-    void periksa();
+    let aktif = true;
+
+    const jalankanPeriksa = async () => {
+      try {
+        const [net, notif, izinLokasi, gps] = await Promise.all([
+          NetInfo.fetch(),
+          izinNotifikasiAktif(),
+          Location.getForegroundPermissionsAsync(),
+          Location.hasServicesEnabledAsync().catch(() => true),
+        ]);
+        if (!aktif) return;
+        setK({
+          offline: !net.isConnected || net.isInternetReachable === false,
+          notifikasiMati: !notif,
+          lokasiDitolak: periksaLokasi && !izinLokasi.granted,
+          gpsMati: periksaLokasi && izinLokasi.granted && !gps,
+        });
+      } catch {
+        // Pemeriksaan kondisi tidak boleh mengganggu aplikasi.
+      }
+    };
+
+    void jalankanPeriksa();
     const unsubNet = NetInfo.addEventListener((s) =>
       setK((p) => ({ ...p, offline: !s.isConnected || s.isInternetReachable === false }))
     );
     // Periksa ulang setelah pengguna kembali dari pengaturan.
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') void periksa();
+      if (st === 'active') void jalankanPeriksa();
     });
     return () => {
+      aktif = false;
       unsubNet();
       sub.remove();
     };
-  }, [periksa]);
+  }, [periksaLokasi]);
 
   const pesan: { teks: string; aksi?: boolean }[] = [];
   if (k.offline) pesan.push({ teks: 'Tidak ada koneksi internet. Data terakhir ditampilkan dan presensi tidak dapat dikirim.' });
