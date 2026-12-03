@@ -192,7 +192,7 @@ export async function registerFCMToken(uid: string): Promise<{
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
       name: 'Notifikasi PPK',
-      importance: Notifications.AndroidImportance.MAX,
+      importance: Notifications.AndroidImportance.HIGH,
     });
   }
 
