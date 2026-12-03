@@ -57,6 +57,14 @@
         { "fieldPath": "status", "order": "ASCENDING" },
         { "fieldPath": "createdAtIso", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "izin",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "sesiId", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

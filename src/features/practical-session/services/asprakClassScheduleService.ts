@@ -18,6 +18,7 @@ import { pesanFirestore } from '../../../constants/sesiFirestore';
 import type { Anggota, DataSesi, Laboratorium, Sesi, StatusSesi } from '../../../constants/types';
 import type { AsprakLabAssignment, AsprakScheduleSnapshotMeta } from '../types';
 import { apakahSesiTanggungJawabAsprak } from '../utils/asprakResponsibilityUtils';
+import { apakahDaftarSesiSama, sidikJariSesi } from '../utils/realtimeSyncUtils';
 
 function pastikanFirestoreSiap() {
   if (!isFirebaseConfigured || !db) {
@@ -111,6 +112,9 @@ export function langgananSesiTanggungJawabAsprak(
   const tertundaPerKey = new Map<string, Set<string>>();
   const sudahMuatKey = new Set<string>();
   let dihentikan = false;
+  let lastDaftar: Sesi[] | null = null;
+  let lastDariCache: boolean | null = null;
+  let lastTertundaKey = '';
 
   const pancarkanGabungan = () => {
     if (dihentikan || sudahMuatKey.size < penugasan.length) return;
@@ -122,13 +126,31 @@ export function langgananSesiTanggungJawabAsprak(
       }
     }
 
+    const daftarGabungan = Array.from(sesiUnikMap.values()).sort((a, b) =>
+      a.id.localeCompare(b.id)
+    );
     const semuaDariCache = Array.from(dariCachePerKey.values()).some(Boolean);
     const gabunganTertunda = new Set<string>();
     for (const setIds of tertundaPerKey.values()) {
       for (const id of setIds) gabunganTertunda.add(id);
     }
+    const tertundaKey = Array.from(gabunganTertunda).sort().join(',');
 
-    callbacks.onData(Array.from(sesiUnikMap.values()), {
+    // FR-13: Hindari render ulang / flicker saat snapshot server identik dengan cache lokal.
+    if (
+      lastDaftar !== null &&
+      lastDariCache === semuaDariCache &&
+      lastTertundaKey === tertundaKey &&
+      apakahDaftarSesiSama(lastDaftar, daftarGabungan)
+    ) {
+      return;
+    }
+
+    lastDaftar = daftarGabungan;
+    lastDariCache = semuaDariCache;
+    lastTertundaKey = tertundaKey;
+
+    callbacks.onData(daftarGabungan, {
       dariCache: semuaDariCache,
       tertundaIds: gabunganTertunda,
     });
@@ -258,16 +280,19 @@ export function langgananDetailSesiAsprak(
     return () => {};
   }
 
+  let lastSignature = '';
   return onSnapshot(
     doc(db, COLLECTIONS.SESI, sesiId),
     { includeMetadataChanges: true },
     (snap) => {
       const meta = { dariCache: snap.metadata.fromCache, tertunda: snap.metadata.hasPendingWrites };
-      if (!snap.exists()) {
-        callbacks.onData(null, meta);
-        return;
-      }
-      callbacks.onData(petakanDokumenSesi(snap as QueryDocumentSnapshot<DocumentData>), meta);
+      const sesi = snap.exists()
+        ? petakanDokumenSesi(snap as QueryDocumentSnapshot<DocumentData>)
+        : null;
+      const sig = `${sesi ? sidikJariSesi(sesi) : 'NULL'}#${meta.dariCache ? 1 : 0}#${meta.tertunda ? 1 : 0}`;
+      if (sig === lastSignature) return;
+      lastSignature = sig;
+      callbacks.onData(sesi, meta);
     },
     (err) => callbacks.onError(pesanFirestore(err))
   );

@@ -334,7 +334,18 @@ export function getRiwayatPraktikan(praktikanId: string): CatatanPresensi[] {
   return presensiStore.filter((p) => p.praktikanId === praktikanId);
 }
 
-/** Hook reaktif untuk memantau catatan presensi seorang praktikan pada sesi tertentu. */
+function apakahCatatanPresensiSama(a: CatatanPresensi, b: CatatanPresensi): boolean {
+  return (
+    a.id === b.id &&
+    a.status === b.status &&
+    Boolean(a.terlambat) === Boolean(b.terlambat) &&
+    (a.menitTerlambat ?? 0) === (b.menitTerlambat ?? 0) &&
+    a.waktuKehadiran === b.waktuKehadiran &&
+    (a.tagihanDendaId ?? '') === (b.tagihanDendaId ?? '')
+  );
+}
+
+/** Hook reaktif untuk memantau catatan presensi seorang praktikan pada sesi tertentu (FR-13). */
 export function usePresensiPraktikanSesi(
   sesiId: string | undefined,
   praktikanId: string | undefined
@@ -348,13 +359,23 @@ export function usePresensiPraktikanSesi(
     const unsubscribe = onSnapshot(
       ref,
       (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data() as CatatanPresensi;
         const existsIdx = presensiStore.findIndex(
           (p) => buatIdPresensi(p.sesiId, p.praktikanId) === docId
         );
+        if (!snap.exists()) {
+          // FR-13: Jika Asprak membatalkan/menghapus presensi, sinkronkan penghapusan secara real-time.
+          if (existsIdx !== -1) {
+            presensiStore.splice(existsIdx, 1);
+            emitPresensi();
+          }
+          return;
+        }
+        const merged: CatatanPresensi = { ...(snap.data() as CatatanPresensi), id: docId };
         if (existsIdx === -1) {
-          presensiStore.unshift({ ...data, id: docId });
+          presensiStore.unshift(merged);
+          emitPresensi();
+        } else if (!apakahCatatanPresensiSama(presensiStore[existsIdx], merged)) {
+          presensiStore[existsIdx] = { ...presensiStore[existsIdx], ...merged };
           emitPresensi();
         }
       },
@@ -374,7 +395,7 @@ export function usePresensiPraktikanSesi(
   );
 }
 
-/** Hook reaktif untuk memantau seluruh daftar riwayat presensi milik seorang praktikan. */
+/** Hook reaktif untuk memantau seluruh daftar riwayat presensi milik seorang praktikan (FR-13). */
 export function useRiwayatPraktikan(praktikanId: string): CatatanPresensi[] {
   const list = useSyncExternalStore(subscribePresensi, getPresensiSnapshot, getPresensiSnapshot);
 
@@ -389,16 +410,27 @@ export function useRiwayatPraktikan(praktikanId: string): CatatanPresensi[] {
       (snap) => {
         let changed = false;
         snap.docChanges().forEach((change) => {
-          if (change.type === 'added' || change.type === 'modified') {
-            const data = change.doc.data() as CatatanPresensi;
-            const docId = change.doc.id || buatIdPresensi(data.sesiId, data.praktikanId);
-            const idx = presensiStore.findIndex(
-              (p) => buatIdPresensi(p.sesiId, p.praktikanId) === docId
-            );
-            if (idx === -1) {
-              presensiStore.unshift({ ...data, id: docId });
+          const data = change.doc.data() as CatatanPresensi;
+          const docId = change.doc.id || buatIdPresensi(data.sesiId, data.praktikanId);
+          const idx = presensiStore.findIndex(
+            (p) => buatIdPresensi(p.sesiId, p.praktikanId) === docId
+          );
+
+          if (change.type === 'removed') {
+            if (idx !== -1) {
+              presensiStore.splice(idx, 1);
               changed = true;
             }
+            return;
+          }
+
+          const merged: CatatanPresensi = { ...data, id: docId };
+          if (idx === -1) {
+            presensiStore.unshift(merged);
+            changed = true;
+          } else if (!apakahCatatanPresensiSama(presensiStore[idx], merged)) {
+            presensiStore[idx] = { ...presensiStore[idx], ...merged };
+            changed = true;
           }
         });
         if (changed) emitPresensi();

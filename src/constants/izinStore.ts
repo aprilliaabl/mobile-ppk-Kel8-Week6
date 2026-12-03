@@ -313,6 +313,16 @@ export function getRiwayatIzinPraktikan(
   return izinStore.filter((item) => item.praktikanId === praktikanId);
 }
 
+function apakahIzinSama(a: PengajuanIzin, b: PengajuanIzin): boolean {
+  return (
+    a.id === b.id &&
+    a.status === b.status &&
+    a.alasan === b.alasan &&
+    (a.diprosesOleh ?? '') === (b.diprosesOleh ?? '') &&
+    (a.diprosesPada ?? '') === (b.diprosesPada ?? '')
+  );
+}
+
 export function useIzinSesiPraktikan(
   sesiId: string | undefined,
   praktikanId: string | undefined
@@ -326,16 +336,22 @@ export function useIzinSesiPraktikan(
     const unsubscribe = onSnapshot(
       ref,
       (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data() as PengajuanIzin;
         const idx = izinStore.findIndex((item) => item.id === docId);
-        const merged: PengajuanIzin = { ...data, id: docId };
+        if (!snap.exists()) {
+          if (idx !== -1) {
+            izinStore.splice(idx, 1);
+            emitIzin();
+          }
+          return;
+        }
+        const merged: PengajuanIzin = { ...(snap.data() as PengajuanIzin), id: docId };
         if (idx === -1) {
           izinStore.unshift(merged);
-        } else {
+          emitIzin();
+        } else if (!apakahIzinSama(izinStore[idx], merged)) {
           izinStore[idx] = merged;
+          emitIzin();
         }
-        emitIzin();
       },
       (err) => {
         console.warn('[Firestore] Listener status izin sesi praktikan error:', err);
@@ -354,7 +370,7 @@ export function useIzinSesiPraktikan(
 }
 
 /**
- * FR-14: Hook real-time bagi praktikan untuk memantau seluruh pengajuan izin miliknya sendiri.
+ * FR-14 & FR-13: Hook real-time bagi praktikan untuk memantau seluruh pengajuan izin miliknya sendiri.
  * Memfilter query berdasarkan `praktikanId` sehingga permintaan praktikan lain tidak pernah terekspos.
  */
 export function useRiwayatIzinPraktikan(praktikanId: string): PengajuanIzin[] {
@@ -371,19 +387,26 @@ export function useRiwayatIzinPraktikan(praktikanId: string): PengajuanIzin[] {
       (snap) => {
         let changed = false;
         snap.docChanges().forEach((change) => {
-          if (change.type === 'added' || change.type === 'modified') {
-            const data = change.doc.data() as PengajuanIzin;
-            if (data.praktikanId !== praktikanId) return;
-            const docId = change.doc.id || buatIdIzin(data.sesiId, data.praktikanId);
-            const idx = izinStore.findIndex((item) => item.id === docId);
-            const merged: PengajuanIzin = { ...data, id: docId };
-            if (idx === -1) {
-              izinStore.unshift(merged);
-              changed = true;
-            } else {
-              izinStore[idx] = merged;
+          const data = change.doc.data() as PengajuanIzin;
+          const docId = change.doc.id || buatIdIzin(data.sesiId, data.praktikanId);
+          const idx = izinStore.findIndex((item) => item.id === docId);
+
+          if (change.type === 'removed') {
+            if (idx !== -1) {
+              izinStore.splice(idx, 1);
               changed = true;
             }
+            return;
+          }
+
+          if (data.praktikanId !== praktikanId) return;
+          const merged: PengajuanIzin = { ...data, id: docId };
+          if (idx === -1) {
+            izinStore.unshift(merged);
+            changed = true;
+          } else if (!apakahIzinSama(izinStore[idx], merged)) {
+            izinStore[idx] = merged;
+            changed = true;
           }
         });
         if (changed) emitIzin();
